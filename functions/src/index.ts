@@ -32,6 +32,12 @@ export {
 	recomputeDutyAssignments,
 	recomputeDutyAssignmentsDaily,
 } from "./duty/recompute.js";
+// ราคาทองคำแท่ง 96.5% (สมาคม) + เงิน → /config/goldPrice ทุก 15 นาที
+// (ใช้ตรึงราคาตอนเริ่มทำข้อสอบ) · admin กดดึงเองได้ด้วย fetchGoldPriceNow
+export {
+	fetchGoldPriceNow,
+	fetchGoldPriceScheduled,
+} from "./goldPrice/fetchGoldPrice.js";
 // LINE webhook — คำสั่งใน chat (ไอดีกลุ่ม / ไอดีของฉัน / ผูกพนักงาน ฯลฯ)
 export { lineWebhook } from "./line/webhook.js";
 // แบบทดสอบความรู้พื้นฐาน — ลบชุดเก่า (admin) + ทำข้อสอบผ่าน QR โดยไม่ต้อง login

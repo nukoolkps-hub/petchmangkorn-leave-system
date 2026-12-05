@@ -171,6 +171,12 @@ service cloud.firestore {
       allow read:  if isSignedIn();
       allow write: if isAdmin();
     }
+    // ราคาทองคำ + เงิน: Cloud Function `fetchGoldPriceScheduled` เขียนทุก 15 นาที
+    // (Admin SDK) · ทุกคน signed-in อ่าน (หน้าแบบทดสอบตรึงราคาตอนเริ่มสอบ)
+    match /config/goldPrice {
+      allow read:  if isSignedIn();
+      allow write: if isAdmin();
+    }
     // ชี้ว่าตอนนี้ใช้ชุดข้อสอบไหนสอบ — คนทำข้อสอบต้องอ่านได้
     match /config/quizActive {
       allow read:  if isSignedIn();

@@ -46,6 +46,15 @@ interface QuizSetLite {
 	general: QuizQuestion[];
 }
 
+interface PriceSnapshot {
+	goldSellPerBaht: number;
+	goldBuyPerBaht: number;
+	silverSellPerGram: number;
+	silverBuyPerGram: number;
+	capturedAt: number;
+	priceUpdatedAt: number;
+}
+
 /** state ที่ฝั่งหน้าทำข้อสอบต้องใช้ — ไม่มี `grades` ติดไปด้วยเด็ดขาด
  *  (คนทำข้อสอบต้องไม่เห็นผลตรวจของ ADMIN ผ่าน response ของตัวเอง) */
 interface GuestState {
@@ -57,6 +66,7 @@ interface GuestState {
 	autoSubmitted: boolean;
 	answers: Record<string, string>;
 	employeeName: string;
+	priceSnapshot: PriceSnapshot | null;
 	/** เวลาปัจจุบันฝั่ง server — client เอาไปหักลบกับนาฬิกาตัวเอง */
 	serverNow: number;
 	quiz?: QuizSetLite;
@@ -103,6 +113,35 @@ async function resolveEmployeeId(
 	return hits.length === 1 ? hits[0].id : "";
 }
 
+/** ราคาทองที่ตรึงไว้ตอนกดเริ่ม — กติกาข้อสอบคือ "ทุกข้ออ้างอิงราคา ณ วันที่สอบ"
+ *  ไม่ตรึง = ตรวจวันถัดไปเฉลยคิดจากราคาใหม่ คำตอบที่ถูกกลายเป็นผิดทั้งกระดาน */
+async function readPriceSnapshot(
+	db: FirebaseFirestore.Firestore,
+	now: number,
+): Promise<PriceSnapshot> {
+	const snap = await db.doc("config/goldPrice").get();
+	const g = (snap.data() ?? {}) as Record<string, unknown>;
+	const num = (v: unknown): number =>
+		typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0;
+	const sell = num(g.pricePerBaht);
+	const updatedAt = num(g.updatedAt);
+	// ยังไม่เคยดึงราคาสำเร็จ → ห้ามเริ่ม (ฝั่ง admin ก็ disable ปุ่มด้วยกฎเดียวกัน)
+	if (sell <= 0 || updatedAt <= 0) {
+		throw new HttpsError(
+			"failed-precondition",
+			"ระบบยังไม่มีราคาทองของวันนี้ — เริ่มสอบไม่ได้ (แจ้ง ADMIN ให้กดดึงราคาในหน้าแบบทดสอบ)",
+		);
+	}
+	return {
+		goldSellPerBaht: sell,
+		goldBuyPerBaht: num(g.buyPrice),
+		silverSellPerGram: num(g.silverSellPerGram),
+		silverBuyPerGram: num(g.silverBuyPerGram),
+		capturedAt: now,
+		priceUpdatedAt: updatedAt,
+	};
+}
+
 /** คำตอบที่ส่งมา → ของที่เขียนลง Firestore ได้จริง (ตัดขยะ/จำกัดขนาด) */
 function sanitizeAnswers(raw: unknown): Record<string, string> {
 	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -132,6 +171,7 @@ function toState(
 		autoSubmitted: data.autoSubmitted === true,
 		answers: (data.answers as Record<string, string>) ?? {},
 		employeeName: String(data.employeeName ?? ""),
+		priceSnapshot: (data.priceSnapshot as PriceSnapshot | null) ?? null,
 		serverNow: now,
 		quiz,
 	};
@@ -267,6 +307,7 @@ export const quizGuestJoin = onCall(async (req): Promise<GuestJoinResult> => {
 		);
 	}
 
+	const priceSnapshot = await readPriceSnapshot(db, now);
 	const employeeId = await resolveEmployeeId(db, name);
 	const token = randomBytes(24).toString("hex");
 
@@ -288,6 +329,7 @@ export const quizGuestJoin = onCall(async (req): Promise<GuestJoinResult> => {
 		answers: {},
 		submittedAt: null,
 		cancelledAt: null,
+		priceSnapshot,
 	});
 
 	console.log(

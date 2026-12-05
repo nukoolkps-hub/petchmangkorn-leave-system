@@ -32,7 +32,7 @@ import {
   where,
 } from "firebase/firestore";
 import type { QuizSet } from "../content/quiz/basicExam";
-import type { QuizAttempt } from "../utils/quizAttempt";
+import type { QuizAttempt, QuizPriceSnapshot } from "../utils/quizAttempt";
 import { db } from "./config";
 
 const col = collection(db, "quizAttempts");
@@ -50,6 +50,7 @@ function toAttempt(id: string, data: Record<string, unknown>): QuizAttempt {
     submittedAt: (data.submittedAt as number | null) ?? null,
     autoSubmitted: data.autoSubmitted === true,
     cancelledAt: (data.cancelledAt as number | null) ?? null,
+    priceSnapshot: (data.priceSnapshot as QuizPriceSnapshot | null) ?? null,
     grades: (data.grades as Record<string, boolean>) ?? {},
     gradedAt: (data.gradedAt as number | null) ?? null,
     gradedBy: (data.gradedBy as string | null) ?? null,
@@ -111,6 +112,7 @@ export async function startQuizAttempt(
   uid: string,
   employeeId: string,
   employeeName: string,
+  priceSnapshot: QuizPriceSnapshot,
 ): Promise<string> {
   const ref = doc(col);
   await setDoc(ref, {
@@ -123,6 +125,9 @@ export async function startQuizAttempt(
     durationMinutes: quiz.durationMinutes,
     answers: {},
     submittedAt: null,
+    // ตรึงราคาไว้ตั้งแต่ตรงนี้ — ตรวจย้อนหลังต้องใช้ราคาของ "วันที่สอบ"
+    // ไม่ใช่ราคาวันที่ตรวจ (ดู QuizPriceSnapshot)
+    priceSnapshot,
   });
   return ref.id;
 }

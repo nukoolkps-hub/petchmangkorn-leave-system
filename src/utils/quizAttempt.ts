@@ -35,12 +35,32 @@ export interface QuizAttempt {
    *  เคยเริ่มแล้วเลิกกลางคัน — ลบทิ้งจะกลายเป็นว่าไม่เคยมีอะไรเกิดขึ้น) */
   cancelledAt?: number | null;
 
+  /** ราคา/ค่าแรง ณ เวลาที่กดเริ่มสอบ — **หัวใจของการตรวจย้อนหลัง**
+   *  กติกาข้อสอบคือ "ทุกข้ออ้างอิงจากราคาทองคำแท่ง ณ วันที่ทำข้อสอบ" ถ้าไม่
+   *  ตรึงไว้ พอตรวจวันถัดไปเฉลยจะคิดจากราคาใหม่ → คำตอบที่ถูกกลายเป็นผิด
+   *  ทั้งกระดาน โดยไม่มี error อะไรให้เห็น · ว่าง = ชุดเก่าก่อนมี field นี้ */
+  priceSnapshot?: QuizPriceSnapshot | null;
+
   /* ── ADMIN ตรวจทีหลัง (อัตนัยล้วน ระบบตรวจเองไม่ได้) ── */
   /** questionId → ผ่าน/ไม่ผ่าน · เฉพาะข้อหลัก · ข้อที่ยังไม่ตรวจไม่มี key */
   grades?: Record<string, boolean>;
   gradedAt?: number | null;
   gradedBy?: string | null;
   note?: string;
+}
+
+/** ราคา/ค่าแรงที่ตรึงไว้ตอนเริ่มสอบ — ทุกค่าที่โจทย์ต้องใช้คำนวณ */
+export interface QuizPriceSnapshot {
+  /** ราคาทองคำแท่ง 96.5% ขายออก ฿/บาท */
+  goldSellPerBaht: number;
+  /** ราคาทองคำแท่ง 96.5% รับซื้อ ฿/บาท */
+  goldBuyPerBaht: number;
+  silverSellPerGram: number;
+  silverBuyPerGram: number;
+  /** epoch ms ที่ถ่ายภาพราคาชุดนี้ (= ตอนกดเริ่มสอบ) */
+  capturedAt: number;
+  /** `updatedAt` ของ `/config/goldPrice` ตอนนั้น — ดูได้ว่าราคาค้างไหม */
+  priceUpdatedAt: number;
 }
 
 /** เวลาที่ข้อสอบชุดนี้ "ควรจะ" หมด (epoch ms) */

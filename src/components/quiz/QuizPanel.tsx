@@ -25,6 +25,7 @@ import {
 } from "../../content/quiz";
 import type { QuizSet } from "../../content/quiz/basicExam";
 import { useAuth } from "../../contexts/AuthContext";
+import { useGoldPrice } from "../../firebase/hooks/useFirestore";
 import {
   deleteQuizAttempt,
   startQuizAttempt,
@@ -43,6 +44,7 @@ import {
   resolveExamineeId,
   scoreAttempt,
 } from "../../utils/quizAttempt";
+import GoldPriceHeader from "./GoldPriceHeader";
 import QuizReview from "./QuizReview";
 import QuizRoundCard from "./QuizRoundCard";
 import QuizRunner from "./QuizRunner";
@@ -54,6 +56,12 @@ interface Props {
 
 export default function QuizPanel({ employeeDirectory, showToast }: Props) {
   const { user } = useAuth();
+  // `DEFAULT_GOLD_PRICE` เป็นค่า placeholder (50,000) ไม่ใช่ราคาจริง —
+  // ถ้าเผลอ snapshot ตอนยังโหลดไม่เสร็จ ข้อสอบทั้งใบจะอ้างอิงราคาปลอม
+  // โดยไม่มีอะไรฟ้อง → กันไว้ที่ปุ่มเริ่ม (`priceReady`)
+  const { data: gold, loading: goldLoading } = useGoldPrice();
+  const priceReady =
+    !goldLoading && gold.updatedAt > 0 && gold.pricePerBaht > 0;
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [reviewId, setReviewId] = useState<string | null>(null);
@@ -132,6 +140,15 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
         uid,
         resolveExamineeId(trimmedName, employeeDirectory ?? []),
         trimmedName,
+        // ตรึงราคาไว้ตรงนี้ — ตรวจย้อนหลังต้องคิดจากราคา "วันที่สอบ"
+        {
+          goldSellPerBaht: gold.pricePerBaht,
+          goldBuyPerBaht: gold.buyPrice,
+          silverSellPerGram: gold.silverSellPerGram,
+          silverBuyPerGram: gold.silverBuyPerGram,
+          capturedAt: Date.now(),
+          priceUpdatedAt: gold.updatedAt,
+        },
       );
       setRunningId(id);
     } catch (err) {
@@ -194,6 +211,9 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
 
   return (
     <div className="font-sans">
+      {/* ── ราคาทองวันนี้ — ตัวนี้คือที่จะถูกตรึงตอนกดเริ่มสอบ · admin กดดึงใหม่ได้ ── */}
+      <GoldPriceHeader isAdmin showToast={showToast} />
+
       {/* ── เปิดรอบสอบ + QR ให้พนักงานสแกนทำจากมือถือตัวเอง ── */}
       <QuizRoundCard
         quizId={activeQuizId}
@@ -250,10 +270,19 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
           </label>
         )}
 
+        {!inProgress && !priceReady && (
+          <div className="mb-2.5 px-3 py-2 rounded-[8px] bg-[#FDECEA] border border-[#C0392B50] text-xs text-red font-semibold">
+            ยังโหลดราคาทองไม่สำเร็จ — เริ่มสอบตอนนี้ไม่ได้ เพราะทุกข้อต้องอ้างอิงราคา ณ วันที่สอบ
+            (ถ้าค้างนาน กดปุ่มดึงราคาในกล่องราคาทองด้านบน)
+          </div>
+        )}
+
         <button
           type="button"
           onClick={() => void handleStart()}
-          disabled={starting || !uid || (!inProgress && !trimmedName)}
+          disabled={
+            starting || !uid || (!inProgress && (!trimmedName || !priceReady))
+          }
           className="w-full py-3 rounded-[12px] bg-maroon text-white text-sm font-bold font-[inherit] cursor-pointer disabled:opacity-60 inline-flex items-center justify-center gap-1.5"
         >
           <IconPlay size={16} strokeWidth={2.6} />

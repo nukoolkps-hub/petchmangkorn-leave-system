@@ -9,6 +9,7 @@
 
 import { httpsCallable } from "firebase/functions";
 import type { QuizSet } from "../content/quiz/basicExam";
+import type { QuizPriceSnapshot } from "../utils/quizAttempt";
 import { functions } from "./config";
 
 export interface GuestExamState {
@@ -20,6 +21,7 @@ export interface GuestExamState {
   autoSubmitted: boolean;
   answers: Record<string, string>;
   employeeName: string;
+  priceSnapshot: QuizPriceSnapshot | null;
   /** เวลาฝั่ง server ตอนตอบกลับ — ใช้ชดเชยนาฬิกาเครื่องที่ตั้งเพี้ยน */
   serverNow: number;
   quiz?: QuizSet;

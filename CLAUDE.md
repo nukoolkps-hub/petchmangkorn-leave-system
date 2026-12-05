@@ -7,7 +7,7 @@
 > ความรู้ต่างๆ/ราคาทอง/PDF สลิป-ใบรับรอง/backup/ล้างข้อมูล ออกทั้งหมด
 > · **หน้าที่ประจำ** ยกกลับมาภายหลังตามคำสั่ง (ไม่มีเงินค่าแทน — ดู "หน้าที่ประจำ")
 > · **"มีคนลาเพิ่ม" 08:30/09:30** และ **แบบทดสอบ (Quiz) + ทำข้อสอบผ่าน QR**
-> ยกมาจากระบบมุกดาตามคำสั่ง (ดูหัวข้อของแต่ละตัว)
+> และ **ราคาทอง (`/config/goldPrice`)** ยกมาจากระบบมุกดาตามคำสั่ง (ดูหัวข้อของแต่ละตัว)
 > **อย่าเพิ่มฟีเจอร์เรื่องเงินกลับเข้ามาโดยไม่ได้รับคำสั่ง**
 >
 > ข้อยกเว้นเดียวที่เกี่ยวกับเงิน: **ค่าหักวันลา** (ดู Business Rules) —
@@ -154,6 +154,7 @@ useAppData() → useFirebaseAppData() → Firestore real-time (onSnapshot)
 | `src/components/home/DutyTodayCard.tsx` / `modals/DutyForecastModal.tsx` | การ์ดหน้าที่วันนี้ (พนักงาน) / ปฏิทินหน้าที่ล่วงหน้า+ย้อนหลัง (lazy) |
 | `functions/src/dailySummary/sendLateLeaveNotice.ts` + `leaveRules.ts` | "มีคนลาเพิ่ม" 08:30/09:30 |
 | `src/components/quiz/` + `functions/src/quiz/` | แบบทดสอบ + ทำข้อสอบผ่าน QR |
+| `functions/src/goldPrice/fetchGoldPrice.ts` + `src/firebase/goldPrice.ts` | ราคาทอง/เงิน `/config/goldPrice` |
 | `firestore.rules` / `storage.rules` | Security rules |
 
 ## Business Rules
@@ -424,8 +425,14 @@ safe projection ไม่มี lineUserId) + `coverageForecast` · ปฏิท
 
 ### แบบทดสอบ (Quiz) — `/admin → ฝึกอบรม`
 
-port มาจากระบบมุกดา (โครงเดียวกัน) · ต่างกัน: **ไม่มีราคาทองตรึง (`priceSnapshot`)**
-และ **ไม่มี AI ช่วยตรวจ** เพราะระบบนี้ไม่มี `/config/goldPrice` และ "ความรู้ต่างๆ"
+port มาจากระบบมุกดา (โครงเดียวกัน) · ต่างกัน: **ยังไม่มี AI ช่วยตรวจ** (จะทำทีหลัง)
+
+- **ตรึงราคาทอง (`priceSnapshot`) ตอนกดเริ่มเสมอ** — กติกาคือ "ทุกข้ออ้างอิงราคา ณ
+  วันที่ทำข้อสอบ" · ไม่ตรึง = ตรวจวันถัดไปเฉลยคิดจากราคาใหม่ คำตอบถูกกลายเป็นผิด ·
+  ปุ่มเริ่ม disable จนกว่า `updatedAt > 0` (`DEFAULT_GOLD_PRICE` = placeholder 50,000)
+  · ผ่าน QR server อ่าน `/config/goldPrice` เองตอน join (ไม่มีราคา = เริ่มไม่ได้)
+- ราคาที่ตรึงไว้โชว์บนแถบ sticky ของหน้าทำข้อสอบ + หัวหน้าตรวจ · **ห้ามโชว์ราคาสด** ตรงนั้น
+- `GoldPriceHeader` (ราคาสด + ปุ่มดึงใหม่ของ admin) อยู่บนสุดของหน้าแบบทดสอบ
 
 | ชั้น | ไฟล์ |
 |---|---|
@@ -444,6 +451,16 @@ port มาจากระบบมุกดา (โครงเดียวก�
 - ผู้สอบผ่าน QR ไม่มี auth → **ทุกการอ่าน/เขียนผ่าน callable** ไม่เปิด rules ให้คนไม่ login
 - ชุดที่เผยแพร่แล้ว rules ยอมแก้แค่ `title` · เปิดรอบ QR ได้ต่อเมื่อมีชุดเผยแพร่ลง Firestore แล้ว
 - ใช้ `QuizRunner` ตัวเดียวทั้ง 2 ทาง (ฉีด `io`)
+
+### ราคาทอง (`/config/goldPrice`)
+
+ยกมาจากระบบมุกดา · ใช้ตรึงราคาตอนเริ่มทำข้อสอบ
+- **`fetchGoldPriceScheduled`** (`functions/src/goldPrice/fetchGoldPrice.ts`) ทุก 15 นาที ·
+  ทอง: สมาคมค้าทองคำ `/api/GoldPrices/Latest` → ฮั่วเซงเฮง (REF) · เงิน: DoDev
+- **ไม่มีแหล่ง "จอราคาร้าน"** (`petchmukda-price-exc` เป็นของห้างมุกดา) → ไม่มี `changeRates`
+- เขียนเฉพาะตอนราคา/เวลาต้นทางเปลี่ยน · sanity 10,000–200,000 ฿/บาท ·
+  fail ทุกแหล่ง → `lastFetchError` (กล่องแดงใน `GoldPriceHeader` ฝั่ง admin)
+- ดึงเอง: callable `fetchGoldPriceNow` (admin) · frontend `useGoldPrice()`
 
 ## Conventions
 

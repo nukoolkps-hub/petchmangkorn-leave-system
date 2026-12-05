@@ -161,6 +161,7 @@ export default function GuestExamPage() {
       submittedAt: state.submittedAt,
       autoSubmitted: state.autoSubmitted,
       cancelledAt: state.cancelledAt,
+      priceSnapshot: state.priceSnapshot,
     };
   }, [state, quiz]);
 
