@@ -139,7 +139,9 @@ export async function runDailySummary(
 }
 
 /** กลุ่มปลายทางที่ admin ตั้งไว้ใน `config/notifications.dailySummaryTargets` */
-async function fetchDailySummaryTargets(db: Firestore): Promise<string[]> {
+export async function fetchDailySummaryTargets(
+	db: Firestore,
+): Promise<string[]> {
 	const snap = await db.doc("config/notifications").get();
 	const raw = snap.data()?.dailySummaryTargets;
 	if (!Array.isArray(raw)) return [];
@@ -151,7 +153,7 @@ async function fetchDailySummaryTargets(db: Firestore): Promise<string[]> {
 
 /** เสาร์ปกติ (ไม่ใช่เสาร์เปิดพิเศษ) → skip
  *  อ่าน config/storeCalendar.extraOpenSaturdays · วันอื่นส่งปกติ            */
-async function shouldSkipSaturday(
+export async function shouldSkipSaturday(
 	db: Firestore,
 	ymd: string,
 ): Promise<boolean> {

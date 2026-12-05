@@ -186,5 +186,12 @@ service cloud.firestore {
     match /dailySummarySent/{ymd} {
       allow read, write: if false;
     }
+    // "มีคนลาเพิ่ม" 08:30 / 09:30 — claim กันยิงซ้ำ (Cloud Function เท่านั้น)
+    match /lateLeaveNoticeSent/{ymd} {
+      allow read, write: if false;
+    }
+    match /lateLeaveNotice0930Sent/{ymd} {
+      allow read, write: if false;
+    }
   }
 }

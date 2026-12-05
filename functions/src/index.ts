@@ -20,6 +20,12 @@ export { setAdmin } from "./auth/setAdmin.js";
 // สรุปเช้า "ใครหยุดวันนี้" → push เข้ากลุ่ม LINE 07:30 ทุกวัน
 // (ทดสอบ: พิมพ์ "ทดสอบแจ้งเตือน" ใน LINE 1:1 chat กับ admin)
 export { sendDailySummary } from "./dailySummary/sendDailySummary.js";
+// "มีคนลาเพิ่ม" 08:30 + 09:30 — ตามแจ้งเฉพาะคนที่กดลาหลังสรุปเช้า
+// (ทดสอบ: พิมพ์ "ทดสอบคนลาเพิ่ม" ใน LINE 1:1 chat กับ admin)
+export {
+	sendLateLeaveNotice,
+	sendLateLeaveNotice0930,
+} from "./dailySummary/sendLateLeaveNotice.js";
 // หน้าที่ประจำวัน — server-side compute เพื่อให้ admin/พนักงานเห็นตรงกัน
 // (พนักงานอ่าน employees ของคนอื่นไม่ได้ จึงคำนวณ rotation เองไม่ได้)
 export {

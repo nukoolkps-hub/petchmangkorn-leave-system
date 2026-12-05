@@ -57,7 +57,10 @@ let notificationCache: {
 } = { settings: undefined, expiresAt: 0 };
 
 export async function isNotificationEnabled(
-	field: "dailySummaryEnabled",
+	field:
+		| "dailySummaryEnabled"
+		| "lateLeaveNoticeEnabled"
+		| "lateLeaveNotice0930Enabled",
 ): Promise<boolean> {
 	const now = Date.now();
 	if (now > notificationCache.expiresAt) {

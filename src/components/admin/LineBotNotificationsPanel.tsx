@@ -1,5 +1,6 @@
 /* ─── LINE Bot Notifications Panel ─────────────────────────────
    - toggle เปิด-ปิด "สรุปเช้า 07:30" (ใครหยุดวันนี้)
+   - toggle "มีคนลาเพิ่ม" 08:30 / 09:30 — ตามแจ้งเฉพาะคนที่กดลาหลังสรุปเช้า
    - ตั้งกลุ่ม LINE ปลายทาง (หา ID ด้วยคำสั่ง "ไอดีกลุ่ม" ในกลุ่มนั้น)
 
    เก็บทั้งคู่ใน `config/notifications` · Cloud Function `sendDailySummary`
@@ -13,6 +14,7 @@ import {
   Clock as IconClock,
   Plus as IconPlus,
   Trash2 as IconTrash,
+  UserMinus as IconUserMinus,
   Users as IconUsers,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -23,6 +25,11 @@ import {
   updateNotificationSettings,
 } from "../../firebase/notificationSettings";
 import ToggleSwitch from "../shared/ToggleSwitch";
+
+type ToggleField =
+  | "dailySummaryEnabled"
+  | "lateLeaveNoticeEnabled"
+  | "lateLeaveNotice0930Enabled";
 
 interface LineBotNotificationsPanelProps {
   showToast?: (message: string) => void;
@@ -51,14 +58,14 @@ export default function LineBotNotificationsPanel({
   }, []);
 
   // Default semantic: ไม่ใช่ false → enabled
-  const isOn = (field: "dailySummaryEnabled") => {
+  const isOn = (field: ToggleField) => {
     if (field in optimistic) return optimistic[field] !== false;
     return settings[field] !== false;
   };
 
   const targets = settings.dailySummaryTargets ?? [];
 
-  async function toggle(field: "dailySummaryEnabled") {
+  async function toggle(field: ToggleField) {
     const next = !isOn(field);
     setOptimistic((prev) => ({ ...prev, [field]: next }));
     try {
@@ -124,6 +131,24 @@ export default function LineBotNotificationsPanel({
         disabled={loading}
         onToggle={() => toggle("dailySummaryEnabled")}
       />
+      <div className="mt-2.5 flex flex-col gap-2.5">
+        <ToggleRow
+          icon={IconUserMinus}
+          title="มีคนลาเพิ่ม 08:30"
+          description="สรุปเช้าถ่ายภาพคนหยุดตอน 07:30 — ใครกดลาหลังจากนั้นจะไม่โผล่ในกล่องเช้า · รอบนี้ตามแจ้งเฉพาะคนที่ตกหล่น เป็นข้อความสั้นตัวใหญ่ · ไม่มีใครกดลาเพิ่ม = ไม่ส่งเลย · ส่งเข้ากลุ่มเดียวกับสรุปเช้า"
+          enabled={isOn("lateLeaveNoticeEnabled")}
+          disabled={loading}
+          onToggle={() => toggle("lateLeaveNoticeEnabled")}
+        />
+        <ToggleRow
+          icon={IconUserMinus}
+          title="มีคนลาเพิ่ม 09:30"
+          description="รอบตามอีกครั้งสำหรับคนที่กดลาหลัง 08:30 · นับต่อจากรอบ 08:30 ไม่ประกาศชื่อเดิมซ้ำ · ถ้ารอบ 08:30 ไม่ได้ส่ง (ไม่มีใครตกหล่น) รอบนี้จะนับต่อจากสรุปเช้าแทน · ไม่มีใครกดลาเพิ่ม = ไม่ส่งเลย · ปิด-เปิดแยกจากรอบ 08:30 ได้"
+          enabled={isOn("lateLeaveNotice0930Enabled")}
+          disabled={loading}
+          onToggle={() => toggle("lateLeaveNotice0930Enabled")}
+        />
+      </div>
 
       {/* ── กลุ่มปลายทาง ── */}
       <div className="mt-4 rounded-[12px] border-[1.5px] border-bdr bg-white">
@@ -188,8 +213,8 @@ export default function LineBotNotificationsPanel({
       </div>
 
       <div className="mt-3 text-xs text-txt-soft leading-relaxed px-1">
-        ทดสอบได้โดยพิมพ์ "ทดสอบแจ้งเตือน" ในแชทส่วนตัวกับบอท — บอทจะส่งตัวอย่าง
-        มาให้ดูก่อนถึงเวลาจริง
+        ทดสอบได้โดยพิมพ์ "ทดสอบแจ้งเตือน" (สรุปเช้า) หรือ "ทดสอบคนลาเพิ่ม" ในแชทส่วนตัวกับบอท
+        — บอทจะส่งตัวอย่างมาให้ดูก่อนถึงเวลาจริง
       </div>
     </div>
   );

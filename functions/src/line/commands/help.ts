@@ -94,6 +94,12 @@ function makeHelpFlexMessage(): LinePushMessage {
 						description: "Bot push ตัวอย่างสรุปเช้า (ใครหยุดวันนี้) มาให้ดู",
 						scope: "แชทส่วนตัว",
 					}),
+					commandBox({
+						command: "ทดสอบคนลาเพิ่ม",
+						description:
+							'Bot push ตัวอย่างกล่อง "มีคนลาเพิ่ม" (รอบ 08:30/09:30) มาให้ดู',
+						scope: "แชทส่วนตัว",
+					}),
 				],
 			},
 		},
