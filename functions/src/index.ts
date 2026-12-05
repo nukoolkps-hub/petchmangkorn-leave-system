@@ -34,3 +34,10 @@ export {
 } from "./duty/recompute.js";
 // LINE webhook — คำสั่งใน chat (ไอดีกลุ่ม / ไอดีของฉัน / ผูกพนักงาน ฯลฯ)
 export { lineWebhook } from "./line/webhook.js";
+// แบบทดสอบความรู้พื้นฐาน — ลบชุดเก่า (admin) + ทำข้อสอบผ่าน QR โดยไม่ต้อง login
+export { deleteQuizSet } from "./quiz/deleteQuizSet.js";
+export {
+	quizGuestInfo,
+	quizGuestJoin,
+	quizGuestSync,
+} from "./quiz/guestExam.js";

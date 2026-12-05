@@ -6,6 +6,8 @@
 > ห้างเพชรทองมุกดา โดยตัดเงินเดือน/ค่าคอมกองกลาง/เบิกเงิน/เงินกู้/
 > ความรู้ต่างๆ/ราคาทอง/PDF สลิป-ใบรับรอง/backup/ล้างข้อมูล ออกทั้งหมด
 > · **หน้าที่ประจำ** ยกกลับมาภายหลังตามคำสั่ง (ไม่มีเงินค่าแทน — ดู "หน้าที่ประจำ")
+> · **"มีคนลาเพิ่ม" 08:30/09:30** และ **แบบทดสอบ (Quiz) + ทำข้อสอบผ่าน QR**
+> ยกมาจากระบบมุกดาตามคำสั่ง (ดูหัวข้อของแต่ละตัว)
 > **อย่าเพิ่มฟีเจอร์เรื่องเงินกลับเข้ามาโดยไม่ได้รับคำสั่ง**
 >
 > ข้อยกเว้นเดียวที่เกี่ยวกับเงิน: **ค่าหักวันลา** (ดู Business Rules) —
@@ -54,6 +56,8 @@ main.tsx → AuthProvider → AuthGate → App.tsx (LeaveApp)
                                        ├── /home    → HomeTab (หน้าที่วันนี้ + โควต้า + ปฏิทินทีม)
                                        ├── /request → RequestTab (ฟอร์มยื่นลา)
                                        └── /admin   → AdminPanel (admin-only)
+
+main.tsx → /exam/:code → GuestExamPage  (**นอก AuthGate** — สแกน QR ทำข้อสอบโดยไม่ต้อง login)
 ```
 
 ### AdminPanel — section components
@@ -70,6 +74,8 @@ main.tsx → AuthProvider → AuthGate → App.tsx (LeaveApp)
 | leaves | `LeaveListPanel` |
 | roles (พนักงาน) | `EmployeeAdminPanel` → `EmployeeEditModal` |
 | duty-schedule (ตารางหน้าที่) | `DutySchedulePanel` → `DutyCard` + `DutyEditModal` (+ `DutyEditFields`) |
+| quiz (ฝึกอบรม → แบบทดสอบ) | `QuizPanel` → `QuizRunner` / `QuizReview` + `QuizRoundCard` (QR) |
+| quiz-settings (ฝึกอบรม → ตั้งค่าข้อสอบ) | `QuizSettingsPanel` |
 | linebot-notifications | `LineBotNotificationsPanel` |
 | linebot-commands | `LineBotCommandsPanel` |
 
@@ -144,6 +150,8 @@ useAppData() → useFirebaseAppData() → Firestore real-time (onSnapshot)
 | `functions/src/duty/recompute.ts` | คำนวณ "หน้าที่วันนี้" → `dutyAssignmentsToday/snapshot` (callable + 00:01 ทุกวัน) |
 | `src/components/admin/DutySchedulePanel.tsx` | ตารางหน้าที่ (admin) · `DutyEditModal` = ฟอร์ม |
 | `src/components/home/DutyTodayCard.tsx` / `modals/DutyForecastModal.tsx` | การ์ดหน้าที่วันนี้ (พนักงาน) / ปฏิทินหน้าที่ล่วงหน้า+ย้อนหลัง (lazy) |
+| `functions/src/dailySummary/sendLateLeaveNotice.ts` + `leaveRules.ts` | "มีคนลาเพิ่ม" 08:30/09:30 |
+| `src/components/quiz/` + `functions/src/quiz/` | แบบทดสอบ + ทำข้อสอบผ่าน QR |
 | `firestore.rules` / `storage.rules` | Security rules |
 
 ## Business Rules
@@ -393,6 +401,47 @@ safe projection ไม่มี lineUserId) + `coverageForecast` · ปฏิท
 - **เสาร์ปกติข้าม** — ส่งเฉพาะเสาร์ที่อยู่ใน `extraOpenSaturdays`
 - **Idempotency:** `dailySummarySent/{ymd}` claim ผ่าน transaction — กัน scheduler ยิงซ้ำ
 - **Manual test:** พิมพ์ `ทดสอบแจ้งเตือน` ใน LINE 1:1 chat (admin เท่านั้น)
+
+### "มีคนลาเพิ่ม" (08:30 + 09:30)
+
+`sendLateLeaveNotice` + `sendLateLeaveNotice0930`
+(`functions/src/dailySummary/sendLateLeaveNotice.ts`) — สรุปเช้าถ่ายภาพคนหยุด
+ณ 07:30 · ใครกดลาหลังจากนั้นไม่โผล่ในกล่องเช้า → 2 รอบนี้แจ้ง **เฉพาะคนที่ตกหล่น**
+เข้ากลุ่มเดียวกับสรุปเช้า (`dailySummaryTargets`) · ไม่มีใครตกหล่น = ไม่ส่งเลย
+
+- "ตกหล่น" = ใบลาครอบวันนี้ + `leave.createdAt` (epoch ms) > cutoff · ใบเก่าไม่มี
+  `createdAt` **ไม่นับ** (กันสแปมชื่อเดิมทุกวัน)
+- **แต่ละรอบนับต่อจากรอบก่อนหน้าที่ประกาศออกไปจริง** — `resolveRoundCutoffMs`
+  (09:30 → [08:30, สรุปเช้า] · ไม่มี doc เลย → 07:30) · `roundWasAnnounced`
+  ต้องมีอย่างน้อย 1 กลุ่ม `sent === true`
+- toggle แยก: `lateLeaveNoticeEnabled` / `lateLeaveNotice0930Enabled` · claim
+  `lateLeaveNoticeSent/{ymd}` / `lateLeaveNotice0930Sent/{ymd}` · เสาร์ปกติข้าม
+- กฎคัดใบลาอยู่ที่ `leaveRules.ts` (**pure ห้าม import อะไร** — เทสต์ฝั่ง `src/`
+  import ข้ามมา) · เทสต์ `src/utils/lateLeaves.test.ts`
+- **Manual test:** พิมพ์ `ทดสอบคนลาเพิ่ม` ใน LINE 1:1 (admin)
+
+### แบบทดสอบ (Quiz) — `/admin → ฝึกอบรม`
+
+port มาจากระบบมุกดา (โครงเดียวกัน) · ต่างกัน: **ไม่มีราคาทองตรึง (`priceSnapshot`)**
+และ **ไม่มี AI ช่วยตรวจ** เพราะระบบนี้ไม่มี `/config/goldPrice` และ "ความรู้ต่างๆ"
+
+| ชั้น | ไฟล์ |
+|---|---|
+| ชุดตั้งต้น (fallback) | `src/content/quiz/basicExam.ts` — **`question.id` = key คำตอบ ห้ามเปลี่ยน** |
+| ทะเบียนชุด | `src/content/quiz/index.ts` (`resolveQuizSet` / `resolveActiveQuiz`) |
+| แก้ข้อสอบ (ร่าง → เผยแพร่ → ล็อก) | `QuizSettingsPanel` + `src/firebase/quizSets.ts` + `src/utils/quizSetEdit.ts` |
+| ลบชุด | callable `deleteQuizSet` (ไม่ใช่ชุดที่ใช้สอบ + ไม่มีใบสอบอ้างถึง) |
+| รอบสอบ + QR | `src/utils/quizRound.ts` + `src/firebase/quizRound.ts` + `QuizRoundCard` |
+| ทำข้อสอบผ่าน QR | callable `quizGuestInfo`/`quizGuestJoin`/`quizGuestSync` + `GuestExamPage` |
+| logic เวลา/คะแนน | `src/utils/quizAttempt.ts` (pure · มีเทสต์) |
+
+กฎที่พังเงียบถ้าแก้ผิด (รายละเอียดเต็มดู CLAUDE.md ของระบบมุกดา):
+- นาฬิกายึด `startedAt` ไม่ใช่ state · ชุดที่ทำค้างต้องหยิบกลับมาทำต่อ ไม่สร้างใหม่
+- `uid` (auth) ≠ `employeeId` · ผู้สอบพิมพ์ชื่อเอง · `resolveExamineeId` ชนกัน = ว่าง
+- เกณฑ์ผ่านนับ `quiz.main` เท่านั้น · ตรวจไม่ครบ = `passed: null` (ไม่ใช่ "ไม่ผ่าน")
+- ผู้สอบผ่าน QR ไม่มี auth → **ทุกการอ่าน/เขียนผ่าน callable** ไม่เปิด rules ให้คนไม่ login
+- ชุดที่เผยแพร่แล้ว rules ยอมแก้แค่ `title` · เปิดรอบ QR ได้ต่อเมื่อมีชุดเผยแพร่ลง Firestore แล้ว
+- ใช้ `QuizRunner` ตัวเดียวทั้ง 2 ทาง (ฉีด `io`)
 
 ## Conventions
 
