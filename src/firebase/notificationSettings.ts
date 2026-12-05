@@ -10,6 +10,10 @@ import { db } from "./config";
 
 export interface NotificationSettings {
   dailySummaryEnabled?: boolean;
+  /** ตามแจ้ง 08:30 เฉพาะคนที่กดลาหลังสรุปเช้า (ไม่มีใคร = ไม่ส่ง) */
+  lateLeaveNoticeEnabled?: boolean;
+  /** ตามแจ้งอีกรอบ 09:30 — นับต่อจากรอบ 08:30 ไม่ประกาศชื่อเดิมซ้ำ */
+  lateLeaveNotice0930Enabled?: boolean;
   /** LINE Group/Room/User ID ที่รับสรุปเช้า — admin ตั้งเองในแอป
    *  (หา ID ของกลุ่มด้วยคำสั่ง "ไอดีกลุ่ม" ในกลุ่มนั้น) */
   dailySummaryTargets?: string[];

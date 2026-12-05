@@ -171,8 +171,121 @@ service cloud.firestore {
       allow read:  if isSignedIn();
       allow write: if isAdmin();
     }
+    // ราคาทองคำ + เงิน: Cloud Function `fetchGoldPriceScheduled` เขียนทุก 15 นาที
+    // (Admin SDK) · ทุกคน signed-in อ่าน (หน้าแบบทดสอบตรึงราคาตอนเริ่มสอบ)
+    match /config/goldPrice {
+      allow read:  if isSignedIn();
+      allow write: if isAdmin();
+    }
+    // ชี้ว่าตอนนี้ใช้ชุดข้อสอบไหนสอบ — คนทำข้อสอบต้องอ่านได้
+    match /config/quizActive {
+      allow read:  if isSignedIn();
+      allow write: if isAdmin();
+    }
+    // รอบสอบที่เปิดให้พนักงานสแกน QR ทำจากมือถือตัวเอง (ไม่ต้อง login)
+    // **คนที่สแกนไม่ได้อ่าน doc นี้** — เขาไม่มี auth เลย จึงอ่าน Firestore
+    // ไม่ได้ทั้งก้อน · ตัวที่เช็คว่ารอบเปิดอยู่จริงคือ callable `quizGuestJoin`
+    // ที่อ่านด้วย Admin SDK · ตรงนี้เปิดให้ ADMIN คุม + พนักงานที่ login เห็น
+    match /config/quizRound {
+      allow read:  if isSignedIn();
+      allow write: if isAdmin();
+    }
     match /config/{document} {
       allow read, write: if false;
+    }
+
+    // ─── Quiz attempts (แบบทดสอบความรู้พื้นฐาน) ─────────────────
+    // เจ้าของ = คนที่ทำข้อสอบ (employeeId == auth.uid — ตอนนี้ ADMIN ทำเอง
+    // แต่เขียน rules เผื่อเปิดให้พนักงานทำทีหลังโดยไม่ต้องแก้)
+    //
+    // กฎที่สำคัญ:
+    // 1. **ส่งแล้วแก้คำตอบไม่ได้อีก** — ไม่งั้นกดส่ง เห็นเฉลย/คิดออกทีหลัง
+    //    แล้วย้อนมาแก้ได้ ข้อสอบไม่มีความหมาย
+    // 2. **เวลาเริ่มปลอมไม่ได้** — startedAtServer ต้อง == request.time
+    //    (startedAt มาจากนาฬิกาเครื่อง ตั้งอนาคตแล้วยืดเวลาสอบเองได้)
+    // 3. **คนทำข้อสอบให้คะแนนตัวเองไม่ได้** — grades/gradedAt/gradedBy
+    //    เขียนได้เฉพาะ admin
+    // เจ้าของตัดสินจาก `uid` (auth uid) ไม่ใช่ `employeeId` ซึ่งเป็น doc id
+    // ใน employees — คนละค่ากัน ถ้าสลับจะเปิดให้แก้ชุดของคนอื่นได้
+    function quizOwner() {
+      return isSignedIn() && request.auth.uid == resource.data.uid;
+    }
+    // ยังเปิดให้เจ้าของเขียนอยู่ไหม — ส่งแล้ว หรือยกเลิกแล้ว = ปิด
+    // (`cancelledAt` เพิ่มทีหลัง doc เก่าไม่มี key → ต้องเช็ค `in` ก่อนอ่าน)
+    function quizStillOpen() {
+      return resource.data.submittedAt == null
+        && (!('cancelledAt' in resource.data)
+            || resource.data.cancelledAt == null);
+    }
+    // คำตอบ + การส่ง + การยกเลิก เท่านั้น — ห้ามแตะ uid/employeeId/
+    // startedAt/durationMinutes (ยืดเวลา/โอนข้อสอบให้คนอื่น) และห้ามแตะ
+    // field ฝั่งให้คะแนน
+    function quizAnswerFieldsOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['answers', 'submittedAt', 'submittedAtServer',
+                  'autoSubmitted', 'cancelledAt', 'cancelledAtServer']);
+    }
+    // คำตัดสินของคนเท่านั้น (admin)
+    function quizGradeFieldsOnly() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['grades', 'gradedAt', 'gradedBy', 'note']);
+    }
+    // เปลี่ยนแค่ชื่อชุด — ใช้กับชุดที่เผยแพร่แล้ว (แช่แข็งทุกอย่างที่เหลือ)
+    function quizTitleOnly() {
+      return request.resource.data.diff(resource.data)
+        .affectedKeys().hasOnly(['title'])
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0;
+    }
+    // ─── ชุดข้อสอบที่ admin แก้เองได้ (หน้า "ตั้งค่าข้อสอบ") ──────────
+    // **หัวใจ: เผยแพร่แล้วแก้ไม่ได้อีกเลย** — ใบที่สอบไปแล้วอ้าง
+    // `attempt.quizId` มาที่ชุดนี้ ถ้ายังแก้ได้ ผลสอบเก่าจะเปลี่ยนย้อนหลัง
+    // เงียบๆ (เพิ่มข้อ → ใบเก่ากลายเป็น "ตรวจไม่ครบ" · ขยับเกณฑ์ → ผ่าน
+    // กลายเป็นไม่ผ่าน) · จะแก้ต้องทำสำเนาเป็นชุดใหม่
+    match /quizSets/{quizId} {
+      // ทุก signed-in อ่านได้ — คนทำข้อสอบต้องโหลดโจทย์ของชุดที่ตัวเองทำ
+      allow read: if isSignedIn();
+
+      allow create: if isAdmin()
+        && request.resource.data.status == 'draft';
+
+      // แก้ได้เฉพาะตอนยังเป็นร่าง · การเผยแพร่ (draft → published) ก็เป็น
+      // update ครั้งหนึ่ง จึงผ่านเงื่อนไขนี้ได้ แล้วหลังจากนั้นล็อกถาวร
+      //
+      // **ข้อยกเว้นเดียวของชุดที่เผยแพร่แล้ว: เปลี่ยน `title` อย่างเดียว** —
+      // ชื่อเป็นแค่ป้ายเรียก ไม่ใช่สิ่งที่ใช้ตรวจ (โจทย์/จำนวนข้อ/เวลา/เกณฑ์
+      // ยังแช่แข็งครบ) ผลสอบเก่าจึงไม่เปลี่ยนตาม · `hasOnly(['title'])`
+      // คือสิ่งที่กันไม่ให้แอบแก้ field อื่นติดไปกับการเปลี่ยนชื่อ
+      allow update: if isAdmin()
+        && (resource.data.status == 'draft' || quizTitleOnly());
+
+      // ลบได้เฉพาะร่าง · ชุดที่เผยแพร่แล้วลบผ่าน client ไม่ได้เลย —
+      // ต้องไปทาง callable `deleteQuizSet` (Admin SDK) ที่นับ `quizAttempts`
+      // ก่อนว่าไม่มีใบไหนอ้างถึง · rules query ข้าม collection ไม่ได้ จึง
+      // เช็คเงื่อนไขนั้นตรงนี้ไม่ได้ ปิดไว้ทั้งหมดปลอดภัยกว่า
+      allow delete: if isAdmin()
+        && resource.data.status == 'draft';
+    }
+
+    match /quizAttempts/{attemptId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && request.auth.uid == resource.data.uid);
+
+      allow create: if isSignedIn()
+        && request.auth.uid == request.resource.data.uid
+        && request.resource.data.startedAtServer == request.time
+        && request.resource.data.submittedAt == null
+        && request.resource.data.answers.size() == 0
+        // เริ่มมาแล้วมีคะแนนติดมาด้วยไม่ได้
+        && !('grades' in request.resource.data);
+
+      // เจ้าของ: ตอบ/ส่ง/ยกเลิก ได้จนกว่าจะส่ง · admin: ให้คะแนนได้ตลอด
+      allow update: if (quizOwner() && quizStillOpen()
+                        && quizAnswerFieldsOnly())
+        || (isAdmin() && quizGradeFieldsOnly());
+
+      // ลบทิ้งได้เฉพาะ admin (เช่น ลองระบบแล้วอยากล้าง)
+      allow delete: if isAdmin();
     }
 
     // ─── LINE Login OAuth state tokens (server-side CSRF defense) ──
@@ -184,6 +297,13 @@ service cloud.firestore {
 
     // ─── Daily summary send guard (Cloud Function เท่านั้น) ────────
     match /dailySummarySent/{ymd} {
+      allow read, write: if false;
+    }
+    // "มีคนลาเพิ่ม" 08:30 / 09:30 — claim กันยิงซ้ำ (Cloud Function เท่านั้น)
+    match /lateLeaveNoticeSent/{ymd} {
+      allow read, write: if false;
+    }
+    match /lateLeaveNotice0930Sent/{ymd} {
       allow read, write: if false;
     }
   }

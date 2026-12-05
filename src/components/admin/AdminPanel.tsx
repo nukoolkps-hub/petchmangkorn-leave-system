@@ -9,6 +9,7 @@ import {
   type AdminSectionId,
   getAdminGroupForSection,
 } from "../layout/adminNavConfig";
+import QuizPanel from "../quiz/QuizPanel";
 import DutySchedulePanel from "./DutySchedulePanel";
 import EmployeeAdminPanel from "./EmployeeAdminPanel";
 import LeaveListPanel from "./LeaveListPanel";
@@ -16,6 +17,7 @@ import LeaveSummaryPanel from "./LeaveSummaryPanel";
 import LineBotCommandsPanel from "./LineBotCommandsPanel";
 import LineBotNotificationsPanel from "./LineBotNotificationsPanel";
 import PeriodSettlementPanel from "./PeriodSettlementPanel";
+import QuizSettingsPanel from "./QuizSettingsPanel";
 import StoreCalendarPanel from "./StoreCalendarPanel";
 
 /* ─── Admin Panel (main container) ─────────────────────────────── */
@@ -199,6 +201,19 @@ export default function AdminPanel({
 
         {/* ── LINE BOT > COMMANDS section ── */}
         {section === "linebot-commands" && <LineBotCommandsPanel />}
+
+        {/* ── ฝึกอบรม > แบบทดสอบ ── */}
+        {section === "quiz" && (
+          <QuizPanel
+            employeeDirectory={employeeDirectory}
+            showToast={showToast}
+          />
+        )}
+
+        {/* ── ฝึกอบรม > ตั้งค่าข้อสอบ ── */}
+        {section === "quiz-settings" && (
+          <QuizSettingsPanel showToast={showToast} />
+        )}
 
         {/* ── SUMMARY section (ใครลาไปกี่วัน) ── */}
         {section === "summary" && (

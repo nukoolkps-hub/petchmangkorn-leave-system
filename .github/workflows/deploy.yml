@@ -1,10 +1,16 @@
 # Auto deploy เมื่อ push เข้า main — Hosting · Functions · Firestore rules · Storage rules
 # ค่า config ทั้งหมดอ่านจาก GitHub Secrets + Variables (ดู README.md → "ขั้นตอนติดตั้ง" ข้อ 3)
 # job `test` (typecheck + vitest) gate ทุก deploy job — เทสต์ fail = ไม่ deploy
+#
+# PR → main: รันเฉพาะ job `test` (ตรวจก่อน merge) · deploy job ทุกตัวมี guard
+# `if: github.event_name != 'pull_request'` — **เพิ่ม deploy job ใหม่ต้องใส่
+# guard นี้ด้วยเสมอ** ไม่งั้นเปิด PR แล้วจะ deploy ขึ้น production
 name: Deploy
 
 on:
   push:
+    branches: [main]
+  pull_request:
     branches: [main]
   workflow_dispatch:
 
@@ -53,6 +59,7 @@ jobs:
   deploy-hosting:
     name: Deploy Hosting
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -96,6 +103,7 @@ jobs:
   deploy-functions:
     name: Deploy Functions
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -130,6 +138,7 @@ jobs:
   deploy-firestore-rules:
     name: Deploy Firestore Rules
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -156,6 +165,7 @@ jobs:
   deploy-storage-rules:
     name: Deploy Storage Rules
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

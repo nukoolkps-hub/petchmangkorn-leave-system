@@ -8,7 +8,9 @@ import {
   CalendarOff as IconCalendarOff,
   CalendarRange as IconCalendarRange,
   BarChart3 as IconChartBar,
+  ClipboardCheck as IconClipboardCheck,
   ClipboardList as IconClipboardList,
+  GraduationCap as IconGraduationCap,
   MessageCircle as IconMessageCircle,
   Settings as IconSettings,
   Terminal as IconTerminal,
@@ -25,13 +27,16 @@ export type AdminSectionId =
   | "store-calendar"
   | "linebot-notifications"
   | "linebot-commands"
-  | "duty-schedule";
+  | "duty-schedule"
+  | "quiz"
+  | "quiz-settings";
 
 export type AdminGroupId =
   | "leave"
   | "settings"
   | "calendar"
   | "duty"
+  | "training"
   | "linebot";
 
 type AdminNavIcon = typeof IconChartBar;
@@ -83,6 +88,16 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     Icon: IconCalendarClock,
     items: [
       { id: "duty-schedule", label: "ตารางหน้าที่", Icon: IconCalendarClock },
+    ],
+  },
+  {
+    id: "training",
+    label: "ฝึกอบรม",
+    defaultSection: "quiz",
+    Icon: IconGraduationCap,
+    items: [
+      { id: "quiz", label: "แบบทดสอบ", Icon: IconClipboardCheck },
+      { id: "quiz-settings", label: "ตั้งค่าข้อสอบ", Icon: IconSettings },
     ],
   },
   {

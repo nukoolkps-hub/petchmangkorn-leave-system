@@ -14,6 +14,7 @@ import {
   subscribeEmployeeByLineUserId,
   subscribeEmployees,
 } from "../employees";
+import { DEFAULT_GOLD_PRICE, subscribeGoldPrice } from "../goldPrice";
 import { subscribeLeaves } from "../leaves";
 import { EMPTY_PERIODS, subscribePayrollPeriods } from "../payrollPeriods";
 import { EMPTY_STORE_CALENDAR, subscribeStoreCalendar } from "../storeCalendar";
@@ -162,6 +163,16 @@ export function useDutyAssignments() {
   return useScopedSubscription(
     () => subscribeDutyAssignments,
     null as DutyAssignmentsSnapshot | null,
+    [],
+  );
+}
+
+/** ราคาทองคำ + เงิน (Cloud Function ดึงทุก 15 นาที) — signed-in อ่าน · doc เดียว
+ *  /config/goldPrice · `updatedAt === 0` = ยังไม่เคยดึงสำเร็จ (ค่าเป็น placeholder) */
+export function useGoldPrice() {
+  return useScopedSubscription(
+    () => subscribeGoldPrice,
+    DEFAULT_GOLD_PRICE,
     [],
   );
 }
