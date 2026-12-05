@@ -40,6 +40,8 @@ npm run test:watch   # Vitest watch mode
 
 Deploy เกิดอัตโนมัติเมื่อ push เข้า `main` (`.github/workflows/deploy.yml`) —
 ไม่ต้องรัน `firebase deploy` ด้วยมือ
+· **PR → `main` รันเฉพาะ job `test`** (ตรวจก่อน merge ไม่ deploy) — deploy job
+ทุกตัวมี `if: github.event_name != 'pull_request'` · เพิ่ม deploy job ใหม่ต้องใส่ด้วย
 
 **LINE Login:** ระหว่างแลก `code` ห้าม reload หน้า — `code`/`state` ใช้ได้
 ครั้งเดียว · `BootLoadingScreen` รับ `autoReload={false}` ตอนนั้น (ดู `main.tsx`)
