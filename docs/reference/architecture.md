@@ -47,6 +47,8 @@ useAppData() → useFirebaseAppData() → Firestore real-time (onSnapshot)
                                        ├── storeCalendar  (`/config/storeCalendar`)
                                        ├── duties         (ทุกคน signed-in · admin เขียน)
                                        └── dutyAssignmentsToday/snapshot (Cloud Function เขียน)
+
+useDutyLog() → dutyLog/{YYYY-MM-DD} (Cloud Function เขียน · subscribe เฉพาะตอนเปิดแท็บย้อนหลัง/จำนวนครั้ง)
 ```
 
 **Scope ของ subscription:**

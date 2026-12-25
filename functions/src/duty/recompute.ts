@@ -11,6 +11,8 @@
  * Snapshot ออกแบบเป็น "self-contained" — ไม่ต้องอ่าน employees/leaves เพิ่ม
  * client แค่ subscribe doc เดียวแล้ว render ตรงๆ
  *
+ * เขียนคู่กัน: /dutyLog/{วันนี้} = บันทึกเวรจริงรายวัน (ดู dutyLog.ts)
+ *
  * Trigger:
  * - HTTP callable (client เรียกหลัง CRUD ทุกอันที่มีผลกับ rotation)
  * - Scheduled daily 00:01 Bangkok (refresh ตอนวันเปลี่ยน)
@@ -20,6 +22,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { bangkokYmd } from "../dailySummary/dateUtils.js";
 import { getAppFirestore } from "../helpers/config.js";
+import { buildDutyLog, type DutyLogDoc } from "./dutyLog.js";
 import {
 	computeAllDutiesForDay,
 	computeCoverageForecast,
@@ -117,7 +120,7 @@ function toSafe(e: Employee): SafeEmployee {
 	};
 }
 
-async function buildSnapshot(): Promise<Snapshot> {
+async function buildSnapshot(): Promise<{ snap: Snapshot; log: DutyLogDoc }> {
 	const db = getAppFirestore();
 	const ymd = bangkokYmd(new Date());
 
@@ -323,19 +326,32 @@ async function buildSnapshot(): Promise<Snapshot> {
 		};
 	});
 
+	const updatedAt = Date.now();
 	return {
-		date: ymd,
-		assignments: items,
-		coverageForecast,
-		dutyPools,
-		updatedAt: Date.now(),
+		snap: {
+			date: ymd,
+			assignments: items,
+			coverageForecast,
+			dutyPools,
+			updatedAt,
+		},
+		log: buildDutyLog(
+			ymd,
+			items,
+			(id) => empById.get(id)?.nickname || empById.get(id)?.name || null,
+			updatedAt,
+		),
 	};
 }
 
 async function writeSnapshot(): Promise<Snapshot> {
-	const snap = await buildSnapshot();
+	const { snap, log } = await buildSnapshot();
 	const db = getAppFirestore();
-	await db.doc("dutyAssignmentsToday/snapshot").set(snap);
+	// batch เดียว — การ์ดวันนี้กับบันทึกของวันนี้ต้องไม่หลุดจากกัน
+	const batch = db.batch();
+	batch.set(db.doc("dutyAssignmentsToday/snapshot"), snap);
+	batch.set(db.doc(`dutyLog/${log.date}`), log);
+	await batch.commit();
 	return snap;
 }
 
@@ -362,6 +378,8 @@ export const recomputeDutyAssignmentsDaily = onSchedule(
 		schedule: "1 0 * * *",
 		timeZone: APP_TIMEZONE,
 		timeoutSeconds: 60,
+		// พลาดทั้งวัน = บันทึกเวรของวันนั้นหายถาวร · เขียนทับ doc เดิม ยิงซ้ำได้
+		retryCount: 3,
 	},
 	async () => {
 		try {

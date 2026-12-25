@@ -31,6 +31,8 @@
 | `src/utils/dutyUtils.ts` + `functions/src/duty/dutyUtils.ts` | อัลกอริทึมหน้าที่ (2 ชุด · `scripts/check-duty-sync.mjs` คุม · มี unit test) |
 | `functions/src/duty/recompute.ts` | คำนวณ "หน้าที่วันนี้" → `dutyAssignmentsToday/snapshot` (callable + 00:01 ทุกวัน) |
 | `src/components/admin/DutySchedulePanel.tsx` | ตารางหน้าที่ (admin) · `DutyEditModal` = ฟอร์ม |
+| `functions/src/duty/dutyLog.ts` ↔ `src/utils/dutyLog.ts` / `src/firebase/dutyLog.ts` | บันทึกเวรจริงรายวัน `dutyLog/{วันที่}` — เขียน / นับ+จัดช่วง / subscribe |
+| `src/components/modals/DutyCountsView.tsx` | แท็บ "จำนวนครั้ง" ในปฏิทินหน้าที่ |
 | `src/components/home/DutyTodayCard.tsx` / `modals/DutyForecastModal.tsx` | การ์ดหน้าที่วันนี้ (พนักงาน) / ปฏิทินหน้าที่ล่วงหน้า+ย้อนหลัง (lazy) |
 | `functions/src/dailySummary/sendLateLeaveNotice.ts` + `leaveRules.ts` | "มีคนลาเพิ่ม" 08:30/09:30 |
 | `src/components/quiz/` + `functions/src/quiz/` | แบบทดสอบ + ทำข้อสอบผ่าน QR |

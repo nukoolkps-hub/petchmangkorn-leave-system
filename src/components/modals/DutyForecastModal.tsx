@@ -3,16 +3,14 @@
    ใช้ร่วมกันทั้ง admin (profileId = null → เห็นทุกคน) และพนักงาน
    (profileId set → toggle "เฉพาะของฉัน" ได้)
 
-   คำนวณ client-side จาก server snapshot (pool ที่ resolve แล้ว) — ทั้ง
-   2 ฝั่งได้ผลตรงกัน (single source of truth กับ rotation จริง)            */
+   ล่วงหน้า = คำนวณ client-side จาก server snapshot (pool ที่ resolve แล้ว)
+   ย้อนหลัง + จำนวนครั้ง = อ่านจากบันทึกเวรจริง (/dutyLog) ไม่คำนวณใหม่    */
 
 import {
   ArrowRight as IconArrowRight,
   CalendarClock as IconCalendarClock,
   CalendarRange as IconCalendarRange,
   CalendarX as IconCalendarX,
-  ChevronDown as IconChevronDown,
-  ChevronRight as IconChevronRight,
   UserCheck as IconUserCheck,
 } from "lucide-react";
 import { useMemo, useState } from "react";
@@ -21,20 +19,19 @@ import type {
   DutyAssignmentsSnapshot,
   SnapshotPoolMember,
 } from "../../firebase/dutyAssignments";
-import type { Duty, Employee, LeaveEntry, StoreCalendar } from "../../types";
-import { formatDayListThai, toYMD } from "../../utils/dateUtils";
+import { useDutyLog } from "../../firebase/dutyLog";
+import type { Duty, LeaveEntry, StoreCalendar } from "../../types";
+import { fmtDate, toYMD } from "../../utils/dateUtils";
+import { dutyLogHistory, dutyLogNames } from "../../utils/dutyLog";
 import {
   type CoverageSegment,
-  computeDutyCounts,
-  computeDutyDayActivity,
   computeDutyForecast,
-  computeDutyHistory,
-  type DutyDayActivity,
 } from "../../utils/dutyUtils";
 import AvatarCircle from "../shared/AvatarCircle";
 import BaseModal from "../shared/BaseModal";
 import ModalHeader from "../shared/ModalHeader";
 import ThemedSelect from "../shared/ThemedSelect";
+import DutyCountsView from "./DutyCountsView";
 
 interface Props {
   duties: Duty[];
@@ -43,9 +40,6 @@ interface Props {
   allLeaves: LeaveEntry[];
   storeCalendar?: StoreCalendar | null;
   profileId: string | null; // null = admin (ดูทุกคน)
-  /** admin: employee directory → ใช้นับ coverage counts (แท็บ "จำนวนครั้ง")
-   *  ไม่ส่ง = ฝั่งพนักงาน → แท็บจำนวนครั้งแสดงเฉพาะหน้าที่หมุนเวียน */
-  employees?: Employee[];
   onClose: () => void;
 }
 
@@ -111,108 +105,12 @@ type MonthEntry =
     }
   | { type: "coverage"; start: string; item: CoverageForecastItem };
 
-/** 1 คน = 1 บล็อกในแท็บจำนวนครั้ง — บรรทัดบน: avatar + ชื่อ + จำนวนที่เป็น
- *  "คนหลัก" · บรรทัดย่อยใต้ชื่อ: ไปแทนใคร กี่วัน (รวมไว้ที่เดียวกัน ไม่ต้อง
- *  มองหาชื่อซ้ำใน 2 หมวด) · primaryLabel = null → ไม่ได้เป็นคนหลัก (มีแต่แทน) */
-function CountRow({
-  emp,
-  empId,
-  primaryLabel,
-  subs,
-}: {
-  emp: SnapshotPoolMember | undefined;
-  empId: string;
-  primaryLabel: string | null;
-  subs: {
-    targetId: string;
-    targetName: string;
-    days: number;
-    dates: string[];
-  }[];
-}) {
-  // บรรทัดที่กางอยู่ (targetId) — กางทีละอัน พอสำหรับ "ขอดูวันหน่อย"
-  const [openTarget, setOpenTarget] = useState<string | null>(null);
-  return (
-    <div className="px-3 py-2">
-      <div className="flex items-center gap-2.5 text-sm">
-        {emp && (
-          <AvatarCircle
-            avatar={emp.avatar}
-            avatarType={emp.avatarType}
-            avatarImageUrl={emp.avatarImageUrl}
-            size={22}
-            fontSize={10}
-            border="none"
-          />
-        )}
-        <span className="flex-1 min-w-0 font-semibold text-txt truncate">
-          {emp?.nickname || emp?.name || empId}
-        </span>
-        <span
-          className={`shrink-0 ${
-            primaryLabel ? "font-bold text-maroon" : "text-txt-soft text-xs"
-          }`}
-        >
-          {primaryLabel ?? "ไม่ได้เป็นคนหลัก"}
-        </span>
-      </div>
-      {/* บรรทัดย่อย: ไปแทนใคร กี่วัน — เยื้องให้ตรงกับชื่อ (avatar 22 + gap 10) */}
-      {subs.length > 0 && (
-        <div className="mt-1 ml-8 flex flex-col gap-0.5">
-          {subs.map((s) => {
-            const open = openTarget === s.targetId;
-            return (
-              <div key={s.targetId}>
-                {/* กดเพื่อกางดูว่าไปแทน "วันไหนบ้าง" — ตัวเลขวันอย่างเดียว
-                    บอกไม่ได้ว่าตรงกับวันที่จำได้ไหม */}
-                <button
-                  type="button"
-                  onClick={() => setOpenTarget(open ? null : s.targetId)}
-                  className="w-full flex items-center justify-between gap-2 text-[11px] font-[inherit] cursor-pointer text-left"
-                >
-                  <span className="flex items-center gap-0.5 min-w-0">
-                    {open ? (
-                      <IconChevronDown
-                        size={11}
-                        strokeWidth={2.6}
-                        className="shrink-0 text-txt-soft"
-                      />
-                    ) : (
-                      <IconChevronRight
-                        size={11}
-                        strokeWidth={2.6}
-                        className="shrink-0 text-txt-soft"
-                      />
-                    )}
-                    <span className="text-txt-soft truncate min-w-0">
-                      แทน {s.targetName}
-                    </span>
-                  </span>
-                  <span className="shrink-0 font-semibold text-maroon/80">
-                    {s.days} วัน
-                  </span>
-                </button>
-                {open && s.dates.length > 0 && (
-                  <div className="ml-3.5 mt-0.5 mb-1 px-2 py-1 rounded-[6px] bg-cream/70 border border-bdr text-[11px] text-txt leading-relaxed">
-                    {formatDayListThai(s.dates)}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function DutyForecastModal({
   duties,
   dutyAssignmentsToday,
   allLeaves,
   storeCalendar,
   profileId,
-  employees,
   onClose,
 }: Props) {
   // พนักงาน default = เฉพาะของฉัน · admin ไม่มี profileId → ดูทั้งหมดเสมอ
@@ -234,6 +132,14 @@ export default function DutyForecastModal({
     d.setMonth(d.getMonth() - 3);
     return toYMD(d);
   }, []);
+
+  // บันทึกเวรจริง — โหลดเมื่อเปิดแท็บที่ใช้ · ครอบทั้งปีนี้และ 3 เดือนย้อนหลัง
+  // (ต้นปีย้อนไปถึงปีก่อน)
+  const yearStartYmd = `${todayYmd.slice(0, 4)}-01-01`;
+  const { days: logDays, failed: logFailed } = useDutyLog(
+    historyFromYmd < yearStartYmd ? historyFromYmd : yearStartYmd,
+    isPast || isCounts,
+  );
 
   // pool ที่ resolve แล้ว + ข้อมูลคน จาก snapshot (self-contained)
   // แหล่ง pool = dutyPools (roster ของทุก duty) เพื่อให้ forecast มี pool แม้
@@ -260,8 +166,21 @@ export default function DutyForecastModal({
         for (const m of a.pool) emps.set(m.id, m);
       }
     }
+    // คนที่ออกจากหน้าที่/ถูกลบไปแล้วไม่อยู่ใน pool — ใช้ชื่อที่บันทึกไว้ตอนนั้น
+    for (const [id, name] of dutyLogNames(logDays ?? [])) {
+      if (emps.has(id)) continue;
+      emps.set(id, {
+        id,
+        name,
+        nickname: name,
+        avatar: name.slice(0, 2),
+        avatarType: "text",
+        avatarImageUrl: null,
+        displayOrder: null,
+      });
+    }
     return { poolByDutyId: pools, empById: emps };
-  }, [dutyAssignmentsToday]);
+  }, [dutyAssignmentsToday, logDays]);
 
   const forecast = useMemo(
     () =>
@@ -276,213 +195,53 @@ export default function DutyForecastModal({
     [duties, poolByDutyId, todayYmd, endYmd, allLeaves, storeCalendar],
   );
 
-  // ประวัติย้อนหลัง — คำนวณเฉพาะตอนเปิด view "ย้อนหลัง"
+  // ย้อนหลังถึงเมื่อวาน (วันนี้ดูที่การ์ด/แท็บล่วงหน้า)
   const history = useMemo(
     () =>
-      isPast
-        ? computeDutyHistory(duties, poolByDutyId, historyFromYmd, todayYmd)
-        : [],
-    [isPast, duties, poolByDutyId, historyFromYmd, todayYmd],
+      dutyLogHistory(
+        isPast
+          ? (logDays ?? []).filter(
+              (d) => d.date >= historyFromYmd && d.date < todayYmd,
+            )
+          : [],
+      ),
+    [isPast, logDays, historyFromYmd, todayYmd],
   );
-
-  const activeForecast = isPast ? history : forecast;
-
-  // สรุป "จำนวนครั้ง" รวมทั้งปี — นับเฉพาะที่ทำไปแล้ว (ตั้งแต่ต้นปี → วันนี้ ·
-  // ไม่รวมล่วงหน้า) · rotation จากสูตร · coverage นับจากใบลาจริง (admin ส่ง
-  // employees → นับ coverage ได้ · ฝั่งพนักงานไม่มี employees → แสดงเฉพาะหมุนเวียน)
-  const yearStartYmd = `${todayYmd.slice(0, 4)}-01-01`;
-  const hasEmployees = !!employees && employees.length > 0;
-  // คนหลักรายเดือน (monthly) — นับเป็น "เดือน" (จำนวนรอบ) · weekly ใช้ day activity
-  const monthlyPrimaryCounts = useMemo(
-    () =>
-      isCounts
-        ? computeDutyCounts(duties, poolByDutyId, yearStartYmd, todayYmd)
-        : new Map<string, Map<string, number>>(),
-    [isCounts, duties, poolByDutyId, yearStartYmd, todayYmd],
-  );
-  // กิจกรรมรายวัน — คนหลัก weekly (วัน) + คนแทน rotation จาก pool (snapshot ·
-  // ได้ทั้ง admin/พนักงาน) · coverage duty (แทนคนลา) ต้องมี employees (admin)
-  const dayActivity = useMemo(
-    () =>
-      isCounts
-        ? computeDutyDayActivity(
-            duties,
-            poolByDutyId,
-            allLeaves,
-            storeCalendar,
-            yearStartYmd,
-            todayYmd,
-            employees,
-          )
-        : new Map<string, DutyDayActivity>(),
-    [
-      isCounts,
-      poolByDutyId,
-      employees,
-      duties,
-      allLeaves,
-      storeCalendar,
-      yearStartYmd,
-      todayYmd,
-    ],
-  );
-
-  // แถวสรุป — ต่อหน้าที่ → ต่อ "คน" (1 คน 1 บล็อก): จำนวนที่เป็นคนหลัก
-  // (weekly=วัน · monthly=เดือน) + บรรทัดย่อย "แทนใคร กี่วัน" ใต้ชื่อคนนั้น
-  const countRows = useMemo(() => {
-    if (!isCounts) return [];
-    const nick = (id: string) => empById.get(id)?.nickname || "";
-    // ชื่อ "คนที่ถูกแทน" (target) — coverage target อยู่คนละ pool กับ empById
-    // จึง fallback ไป employees (admin มีเสมอเมื่อดูแท็บจำนวนครั้ง)
-    const empDir = new Map((employees ?? []).map((e) => [e.id, e]));
-    const targetNick = (id: string) =>
-      empDir.get(id)?.nickname ||
-      empDir.get(id)?.name ||
-      empById.get(id)?.nickname ||
-      empById.get(id)?.name ||
-      id;
-    const ordered = [
-      ...duties.filter((d) => d.kind !== "coverage"),
-      ...(hasEmployees ? duties.filter((d) => d.kind === "coverage") : []),
-    ];
-    const rows = ordered
-      .filter((d) => !dutyFilter || d.id === dutyFilter)
-      .map((d) => {
-        const act = dayActivity.get(d.id);
-        // คนหลัก: weekly → วันจริง (day activity) · monthly → เดือน (periods)
-        const primaryEntries: [string, number][] =
-          d.kind === "coverage"
-            ? []
-            : d.period === "monthly"
-              ? [...(monthlyPrimaryCounts.get(d.id)?.entries() || [])]
-              : [...(act?.primaryDays.entries() || [])];
-        const unit = d.period === "monthly" ? "เดือน" : "วัน";
-        // รวมทุกคนที่เกี่ยวข้องกับหน้าที่นี้ (เป็นคนหลัก และ/หรือ ไปแทน)
-        // → 1 คน 1 บล็อก · เก็บ count คนหลักไว้ใช้เรียงลำดับ
-        const people = new Map<
-          string,
-          {
-            empId: string;
-            primaryCount: number;
-            primaryLabel: string | null;
-            subs: {
-              targetId: string;
-              targetName: string;
-              days: number;
-              dates: string[];
-            }[];
-            subDays: number;
-          }
-        >();
-        const ensure = (empId: string) => {
-          let p = people.get(empId);
-          if (!p) {
-            p = {
-              empId,
-              primaryCount: 0,
-              primaryLabel: null,
-              subs: [],
-              subDays: 0,
-            };
-            people.set(empId, p);
-          }
-          return p;
-        };
-        for (const [empId, n] of primaryEntries) {
-          const p = ensure(empId);
-          p.primaryCount = n;
-          p.primaryLabel = `${n} ${unit}`;
-        }
-        for (const [empId, c] of act?.substitute.entries() || []) {
-          const p = ensure(empId);
-          p.subDays += c.days;
-          p.subs.push(
-            ...[...c.byTarget.entries()].map(([targetId, days]) => ({
-              targetId,
-              targetName: targetNick(targetId),
-              days,
-              // วันที่ไปแทนจริง (เรียงเก่า→ใหม่แล้วจาก computeDutyDayActivity)
-              dates: c.datesByTarget.get(targetId) ?? [],
-            })),
-          );
-        }
-        // เรียงบรรทัดย่อยของแต่ละคน: วันมาก→น้อย แล้วชื่อคนที่ถูกแทน
-        for (const p of people.values()) {
-          p.subs.sort(
-            (a, b) =>
-              b.days - a.days || a.targetName.localeCompare(b.targetName, "th"),
-          );
-        }
-        // เรียงคน: คนหลักมาก→น้อย · คนที่ไม่ได้เป็นคนหลักไปท้าย (เรียงตามวันแทน)
-        const list = [...people.values()].sort(
-          (a, b) =>
-            b.primaryCount - a.primaryCount ||
-            b.subDays - a.subDays ||
-            nick(a.empId).localeCompare(nick(b.empId), "th"),
-        );
-        return {
-          duty: d,
-          people: list.map((p) => ({ ...p, emp: empById.get(p.empId) })),
-        };
-      });
-    // "เฉพาะของคุณ" (ฝั่งพนักงาน) — เหลือเฉพาะบล็อกของ profileId แล้วตัด
-    // duty ที่ไม่เหลือคน
-    if (profileId && mineOnly) {
-      return rows
-        .map((r) => ({
-          duty: r.duty,
-          people: r.people.filter((p) => p.empId === profileId),
-        }))
-        .filter((r) => r.people.length > 0);
-    }
-    return rows;
-  }, [
-    isCounts,
-    duties,
-    dutyFilter,
-    monthlyPrimaryCounts,
-    dayActivity,
-    empById,
-    employees,
-    hasEmployees,
-    profileId,
-    mineOnly,
-  ]);
 
   // flatten ทุก period → item เดียว เรียงตามวันที่ (แล้วชื่อหน้าที่)
   const allItems = useMemo(() => {
-    const items: ForecastItem[] = [];
-    for (const f of activeForecast) {
-      for (const p of f.periods) {
-        items.push({
-          start: p.start,
-          end: p.end,
-          dutyId: f.dutyId,
-          dutyName: f.dutyName,
-          period: f.period,
-          primaryEmpId: p.primaryEmpId,
-          coverage: p.coverage,
-        });
-      }
-    }
+    const items: ForecastItem[] = isPast
+      ? [...history.rotation]
+      : forecast.flatMap((f) =>
+          f.periods.map((p) => ({
+            start: p.start,
+            end: p.end,
+            dutyId: f.dutyId,
+            dutyName: f.dutyName,
+            period: f.period,
+            primaryEmpId: p.primaryEmpId,
+            coverage: p.coverage,
+          })),
+        );
     items.sort(
       (a, b) =>
         a.start.localeCompare(b.start) ||
         a.dutyName.localeCompare(b.dutyName, "th"),
     );
     return items;
-  }, [activeForecast]);
+  }, [isPast, history, forecast]);
 
-  // coverage duty (แทนคนลา) ล่วงหน้า — server-computed ใน snapshot · เฉพาะ
-  // ของฉัน = ฉันเป็นคนแทน หรือฉันคือคนที่ลา · ย้อนหลังไม่มี coverage (แสดงคนหลัก)
+  // coverage duty (แทนคนลา) — ล่วงหน้าจาก snapshot · ย้อนหลังจากบันทึก · เฉพาะ
+  // ของฉัน = ฉันเป็นคนแทน หรือฉันคือคนที่ลา
   const coverageForecast = useMemo<CoverageForecastItem[]>(() => {
-    if (isPast) return [];
-    const all = dutyAssignmentsToday?.coverageForecast || [];
+    const all = isPast
+      ? history.coverage
+      : dutyAssignmentsToday?.coverageForecast || [];
     if (!(profileId && mineOnly)) return all;
     return all.filter(
       (c) => c.substituteEmpId === profileId || c.targetEmpId === profileId,
     );
-  }, [isPast, dutyAssignmentsToday, profileId, mineOnly]);
+  }, [isPast, history, dutyAssignmentsToday, profileId, mineOnly]);
 
   // group 2 ชั้น: เดือน → วัน (card ต่อช่วงวัน · ในการ์ดมีหลายหน้าที่) +
   // coverage entries ของเดือนนั้น (แยกการ์ด amber)
@@ -567,7 +326,7 @@ export default function DutyForecastModal({
           isCounts
             ? `จำนวนครั้ง — รวมทั้งปี พ.ศ. ${beYear} (เฉพาะที่ทำไปแล้ว)`
             : isPast
-              ? "ย้อนหลัง 3 เดือน (คำนวณจากสูตรหมุนเวียน)"
+              ? "ย้อนหลัง 3 เดือน (จากบันทึกเวรจริง)"
               : `ตารางหมุนเวียนถึงสิ้นปี พ.ศ. ${beYear}`
         }
         onClose={onClose}
@@ -610,17 +369,13 @@ export default function DutyForecastModal({
           />
         </div>
 
-        {/* note ย้อนหลัง — ไม่ใช่ log จริง */}
         {isPast && (
           <div className="text-xs text-txt-mid mb-3 leading-relaxed bg-gold-pale/50 border border-gold/30 rounded-[9px] px-3 py-2">
-            <IconCalendarX
-              size={12}
-              strokeWidth={2.4}
-              className="inline mr-1 -mt-0.5 text-maroon"
-            />
-            ย้อนหลังคำนวณจากสูตรหมุนเวียนด้วยรายชื่อปัจจุบัน (ระบบไม่ได้เก็บ log เวรรายวัน) —
-            ตรงกับที่เกิดจริงเฉพาะช่วงที่รายชื่อคนทำหน้าที่ไม่เปลี่ยน · แสดง "คนหลัก" ตามรอบ
-            ไม่รวมผลการลา/คนแทน
+            มาจาก <b>บันทึกเวรจริงของแต่ละวัน</b> ถึงเมื่อวาน · แก้รายชื่อหรือลำดับทีหลัง
+            ประวัติไม่เปลี่ยน
+            {logDays?.[0] && logDays[0].date > historyFromYmd && (
+              <> · เริ่มบันทึกเมื่อ {fmtDate(logDays[0].date)}</>
+            )}
           </div>
         )}
 
@@ -660,69 +415,23 @@ export default function DutyForecastModal({
           </div>
         )}
 
-        {/* note (จำนวนครั้ง) */}
-        {isCounts && (
-          <div className="text-xs text-txt-mid mb-3 leading-relaxed bg-gold-pale/50 border border-gold/30 rounded-[9px] px-3 py-2">
-            <IconCalendarX
-              size={12}
-              strokeWidth={2.4}
-              className="inline mr-1 -mt-0.5 text-maroon"
-            />
-            นับ <b>ตั้งแต่ต้นปีถึงวันนี้</b> — เฉพาะที่ทำไปแล้ว (ไม่รวมล่วงหน้า) · ตัวเลขข้างชื่อ =
-            จำนวนที่เป็น <b>คนหลัก</b> (รายสัปดาห์นับเป็น <b>วัน</b> ที่อยู่ทำจริง ไม่นับวันลา ·
-            รายเดือนนับเป็น <b>เดือน</b> รวมเดือนนี้ที่กำลังทำ) · บรรทัดเล็กใต้ชื่อ ={" "}
-            <b>ไปแทนใคร กี่วัน</b> (ตอนคนนั้นลา) · <b>กดบรรทัดนั้นเพื่อดูว่าวันไหนบ้าง</b>
-            {!hasEmployees && " · ฝั่งนี้แสดงเฉพาะหน้าที่หมุนเวียน"}
-            <span className="block mt-1 text-txt-soft">
-              คำนวณจากสูตรหมุนเวียนด้วยรายชื่อปัจจุบัน (ไม่ใช่บันทึกเวรจริง) —
-              ตรงกับที่เกิดขึ้นจริงเฉพาะช่วงที่รายชื่อคนทำหน้าที่ไม่เปลี่ยน
-            </span>
+        {(isPast || isCounts) && !logDays ? (
+          <div className="text-center text-txt-soft py-10 px-6">
+            {logFailed
+              ? "โหลดบันทึกเวรไม่สำเร็จ — ปิดแล้วเปิดใหม่อีกครั้ง"
+              : "กำลังโหลดบันทึกเวร..."}
           </div>
-        )}
-
-        {isCounts ? (
-          countRows.length === 0 ||
-          countRows.every((r) => r.people.length === 0) ? (
-            <div className="text-center text-txt-soft py-10 px-6">
-              {profileId && mineOnly
-                ? "คุณยังไม่ได้ทำหน้าที่ในปีนี้"
-                : "ยังไม่มีใครทำหน้าที่ในปีนี้"}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {countRows.map(({ duty, people }) => (
-                <div
-                  key={duty.id}
-                  className="rounded-[11px] border border-bdr bg-white overflow-hidden"
-                >
-                  <div className="px-3 py-1.5 bg-gold-pale/60 border-b border-bdr">
-                    <span className="text-sm font-bold text-maroon truncate">
-                      {duty.name}
-                    </span>
-                  </div>
-                  {people.length === 0 ? (
-                    <div className="px-3 py-2 text-xs text-txt-soft italic">
-                      ยังไม่มีในปีนี้
-                    </div>
-                  ) : (
-                    <div className="flex flex-col divide-y divide-bdr/40">
-                      {/* 1 คน 1 บล็อก — จำนวนที่เป็นคนหลัก + บรรทัดย่อย "แทนใคร กี่วัน" */}
-                      {people.map((p) => (
-                        <CountRow
-                          key={p.empId}
-                          emp={p.emp}
-                          empId={p.empId}
-                          primaryLabel={p.primaryLabel}
-                          subs={p.subs}
-                        />
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )
-        ) : !hasData ? (
+        ) : isCounts ? (
+          <DutyCountsView
+            days={(logDays ?? []).filter(
+              (d) => d.date >= yearStartYmd && d.date <= todayYmd,
+            )}
+            duties={duties}
+            dutyFilter={dutyFilter}
+            empById={empById}
+            onlyEmpId={profileId && mineOnly ? profileId : null}
+          />
+        ) : !isPast && !hasData ? (
           <div className="text-center text-txt-soft py-10 px-6">
             ยังไม่มีข้อมูลตาราง — ลองรีเฟรชหลัง ADMIN ตั้งค่าหน้าที่
           </div>
@@ -732,7 +441,7 @@ export default function DutyForecastModal({
               <IconUserCheck size={40} strokeWidth={1.8} />
             </div>
             {isPast
-              ? "ไม่มีประวัติในช่วง 3 เดือนที่ผ่านมา"
+              ? "ยังไม่มีบันทึกเวรในช่วง 3 เดือนที่ผ่านมา"
               : profileId && mineOnly
                 ? "คุณยังไม่มีหน้าที่ในช่วงที่เหลือของปีนี้"
                 : "ยังไม่มีหน้าที่ในช่วงที่เหลือของปีนี้"}
@@ -765,7 +474,9 @@ export default function DutyForecastModal({
                         {/* หัวการ์ด = วันที่ */}
                         <div className="px-3 py-1.5 bg-gold-pale/60 border-b border-bdr">
                           <span className="text-sm font-bold text-maroon">
-                            {formatRangeInMonth(en.start, en.end, en.period)}
+                            {isPast
+                              ? formatCoverageDay(en.start, en.end)
+                              : formatRangeInMonth(en.start, en.end, en.period)}
                           </span>
                         </div>
                         {/* หน้าที่ + ชื่อ */}
@@ -839,7 +550,8 @@ export default function DutyForecastModal({
                                         {segDayLabel(seg.start, seg.end)}
                                       </span>
                                       <span className="text-txt-soft truncate min-w-0">
-                                        {primaryName || "คน"} ลา
+                                        {primaryName || "คน"}{" "}
+                                        {seg.pulledToDuty ? "ติดหน้าที่อื่น" : "ลา"}
                                       </span>
                                       <IconArrowRight
                                         size={12}
