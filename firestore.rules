@@ -147,6 +147,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // บันทึกเวรจริงรายวัน (doc id = YYYY-MM-DD) — Cloud Function เขียนเท่านั้น
+    // แก้จาก client ไม่ได้แม้แต่ admin (ประวัติต้องไม่ขยับ)
+    match /dutyLog/{date} {
+      allow read:  if isSignedIn();
+      allow write: if false;
+    }
+
     // ─── Server-side config/secrets ─────────────────────────────
     // Cloud Functions ใช้ Admin SDK (bypass rules) · client ห้ามอ่าน secrets
     // ข้อยกเว้น: notifications doc ให้ admin อ่าน/เขียนได้ผ่าน UI

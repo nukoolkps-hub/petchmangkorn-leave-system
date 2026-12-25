@@ -10,7 +10,7 @@ import {
 import { BUSINESS_RULES, LEAVE_TYPES, MAX_LEAVE_BONUS } from "../../constants";
 import type { DutyAssignmentsSnapshot } from "../../firebase/dutyAssignments";
 import type { Duty, Employee, LeaveEntry, StoreCalendar } from "../../types";
-import { dateRange, fmtShort } from "../../utils/dateUtils";
+import { fmtShort } from "../../utils/dateUtils";
 import {
   getCountedLeaveDays,
   getMonthlySettlement,
@@ -22,7 +22,6 @@ import {
   type PeriodCutoffs,
   periodKeyForDate,
 } from "../../utils/payrollPeriod";
-import { isStoreClosed } from "../../utils/storeCalendar";
 import BonusNote from "../shared/BonusNote";
 import DeductionSummary from "../shared/DeductionSummary";
 import { MemphisCornerSticker } from "../shared/MemphisPattern";
@@ -275,26 +274,12 @@ export default function HomeTab({
           รอบ ก.ย. ถูกแล้ว แต่ชิปไปหาใบลาที่ขึ้นต้นด้วย "2026-09" จึงได้ 0 */}
       <div className="grid grid-cols-2 gap-2.5 mb-1.5">
         {LEAVE_TYPES.map((lt) => {
-          const usedType = profile
-            ? allLeaves
-                .filter(
-                  (lv) =>
-                    lv.employeeId === profile.id &&
-                    lv.type === lt.id &&
-                    leaveOverlapsMonth(lv, period),
-                )
-                .reduce(
-                  (sum, lv) =>
-                    sum +
-                    dateRange(lv.start, lv.end).filter(
-                      (d) =>
-                        d >= period.start &&
-                        d <= period.end &&
-                        !isStoreClosed(d, storeCalendar),
-                    ).length,
-                  0,
-                )
-            : 0;
+          const counted = getCountedLeaveDays(
+            monthLeaves.filter((lv) => lv.type === lt.id),
+            storeCalendar,
+            period,
+          );
+          const usedType = counted.weekdays + counted.sundays;
           return (
             <div
               key={lt.id}

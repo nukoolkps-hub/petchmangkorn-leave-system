@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import type { LeaveEntry, StoreCalendar } from "../types";
+import { addDaysYmd, countWorkdays, todayYmd } from "../utils/dateUtils";
 import {
-  addDaysYmd,
-  countWorkdays,
-  fmtShort,
-  todayYmd,
-} from "../utils/dateUtils";
+  exceedsMaxLeaveDays,
+  getLeaveRangeError,
+} from "../utils/leaveValidation";
 
 interface UseLeaveFormOptions {
   profileName: string | null;
@@ -16,8 +15,6 @@ interface UseLeaveFormOptions {
     id: string;
     name: string;
     nickname?: string;
-    balance?: any;
-    used?: any;
   }[];
   storeCalendar?: StoreCalendar | null;
   addLeave: (
@@ -53,12 +50,9 @@ export default function useLeaveForm({
   const employeeEntry = employeeDirectory.find(
     (e) => authUid && e.id === authUid,
   );
-  const balance = employeeEntry?.balance || { personal: 15, sick: 15 };
-  const used = employeeEntry?.used || { personal: 0, sick: 0 };
 
   const days = countWorkdays(form.startDate, form.endDate, storeCalendar);
-  const remain = form.type ? balance[form.type] - used[form.type] : null;
-  const overLimit = remain !== null && days > remain;
+  const overLimit = exceedsMaxLeaveDays(form.startDate, form.endDate);
 
   /* ─── Validation ───────────────────────────────────────────── */
   function validate() {
@@ -77,29 +71,14 @@ export default function useLeaveForm({
       if (form.endDate && form.endDate > sickMaxDate)
         e.endDate = "ลาป่วยล่วงหน้าได้ไม่เกิน 2 อาทิตย์";
     }
-    if (overLimit) e.over = `วันลาเกินสิทธิ์คงเหลือ (${remain} วัน)`;
-    // กันยื่นลาวันร้านปิดทั้งหมด (เช่นเลือกเสาร์ปิด หรือ จ-ศ ที่ admin ปิด)
-    // → days = 0 · Firestore rules ปฏิเสธอยู่แล้ว แต่ต้องบอก user ก่อน
-    if (
-      form.startDate &&
-      form.endDate &&
-      form.startDate <= form.endDate &&
-      days === 0
-    )
-      e.over = "วันที่เลือกตรงกับวันร้านปิด · ลาวันร้านปิดไม่นับ";
-    // กันลาทับวันที่ลาไปแล้ว — เช็คทับซ้อนกับ leave อื่นของพนักงานคนเดียวกัน
-    if (form.startDate && form.endDate && form.endDate >= form.startDate) {
-      const conflict = myLeaves.find(
-        (lv) => lv.start <= form.endDate && lv.end >= form.startDate,
-      );
-      if (conflict) {
-        const range =
-          conflict.start === conflict.end
-            ? fmtShort(conflict.start)
-            : `${fmtShort(conflict.start)} → ${fmtShort(conflict.end)}`;
-        e.over = `วันที่เลือกทับกับใบลาเดิม (${range})`;
-      }
-    }
+    // ทับใบเดิม · ร้านปิดทั้งช่วง · ยาวเกินเพดานต่อใบ
+    const rangeError = getLeaveRangeError(
+      form.startDate,
+      form.endDate,
+      myLeaves,
+      storeCalendar,
+    );
+    if (rangeError) e.over = rangeError;
     return e;
   }
 
@@ -186,10 +165,7 @@ export default function useLeaveForm({
     histDetail,
     setHistDetail,
     myLeaves,
-    balance,
-    used,
     days,
-    remain,
     overLimit,
     validate,
     validateAndSetErrors,

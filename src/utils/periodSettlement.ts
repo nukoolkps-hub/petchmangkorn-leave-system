@@ -206,7 +206,8 @@ export interface SettlementDrift {
  *
  *  คืน [] = ทุกอย่างตรง · ไม่ว่างเมื่อไหร่แปลว่ามีคนไปแก้ใบลา/ปฏิทินร้าน
  *  ย้อนหลังหลังจากปิดรอบไปแล้ว — UI เอาไปเตือน admin
- *  (เทียบด้วย "สุทธิ" พอ เพราะยอดหัก/โบนัสขยับเมื่อไหร่สุทธิก็ขยับด้วย) */
+ *  เทียบสุทธิอย่างเดียวไม่พอ — ลาธรรมดา 5 วัน กับ ลาอาทิตย์ 3 วัน สุทธิ
+ *  เท่ากัน (−1,200) ทั้งที่ยอดหัก/โบนัสคนละตัวเลข */
 export function diffSettlement(
   snapshot: PeriodSnapshot,
   live: PeriodSettlement,
@@ -218,7 +219,12 @@ export function diffSettlement(
     const now = liveById.get(locked.id);
     if (!now) {
       drift.push({ id: locked.id, name: locked.name, lockedNet: locked.net });
-    } else if (now.net !== locked.net) {
+    } else if (
+      now.net !== locked.net ||
+      now.bonus !== locked.bonus ||
+      now.deduction.weekdayAmount !== locked.deduction.weekdayAmount ||
+      now.deduction.sundayAmount !== locked.deduction.sundayAmount
+    ) {
       drift.push({
         id: locked.id,
         name: now.name || locked.name,

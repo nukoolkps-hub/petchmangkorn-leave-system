@@ -290,3 +290,31 @@ describe("shouldBackfillSnapshot", () => {
     expect(shouldBackfillSnapshot(august, undefined, "2026-09-04")).toBe(true);
   });
 });
+
+describe("diffSettlement — สุทธิบังเอิญเท่ากัน", () => {
+  it("ธรรมดา 5 วัน กับ อาทิตย์ 3 วัน สุทธิ −1,200 เท่ากัน แต่ต้องเตือน", () => {
+    const june = { start: "2026-06-01", end: "2026-06-30" };
+    const emp = [{ id: "e1", name: "ก" }] as Employee[];
+    const lv = (start: string, end: string) =>
+      ({ employeeId: "e1", start, end }) as LeaveEntry;
+    const before = buildSettlement(
+      emp,
+      [lv("2026-06-01", "2026-06-05")],
+      null,
+      june,
+    );
+    const after = buildSettlement(
+      emp,
+      ["2026-06-07", "2026-06-14", "2026-06-21"].map((d) => lv(d, d)),
+      null,
+      june,
+    );
+    expect(before.rows[0].net).toBe(after.rows[0].net);
+    const snap = makeSnapshot("2026-06", june, before, {
+      closedOn: june.end,
+      pending: false,
+    });
+    expect(diffSettlement(snap, after)).toHaveLength(1);
+    expect(diffSettlement(snap, before)).toEqual([]);
+  });
+});

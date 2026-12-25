@@ -220,3 +220,17 @@ describe("resolveExamineeId — ชื่อที่พิมพ์ → employe
     expect(resolveExamineeId("ชาย", twins)).toBe("");
   });
 });
+
+describe("scoreAttempt — เกณฑ์ผ่านไม่ใช้ % ที่ปัดแล้ว", () => {
+  it("17/21 = 80.95% (โชว์ 81) ยังไม่ผ่านเกณฑ์ 81%", () => {
+    const main = Array.from({ length: 21 }, (_, i) => ({ id: `q${i}` }));
+    const grades = Object.fromEntries(main.map((q, i) => [q.id, i < 17]));
+    const quiz = { main, passPercent: 81 } as unknown as Parameters<
+      typeof scoreAttempt
+    >[1];
+    expect(scoreAttempt({ grades }, quiz).passed).toBe(false);
+    expect(scoreAttempt({ grades }, { ...quiz, passPercent: 80 }).passed).toBe(
+      true,
+    );
+  });
+});

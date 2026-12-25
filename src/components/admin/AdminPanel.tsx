@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import usePeriodLock from "../../hooks/usePeriodLock";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { todayYmd } from "../../utils/dateUtils";
+import type { PeriodSnapshot } from "../../utils/periodSettlement";
 import TeamCalendar from "../home/TeamCalendar";
 import { AdminSectionChips } from "../layout/AdminMobileNav";
 import QuizPanel from "../quiz/QuizPanel";
@@ -20,7 +21,7 @@ import StoreCalendarPanel from "./StoreCalendarPanel";
 export default function AdminPanel({
   allLeaves,
   leavesLoading,
-  storeCalendarLoading,
+  settlementReady,
   employeeDirectory,
   onDelete,
   onAddLeave,
@@ -60,8 +61,18 @@ export default function AdminPanel({
     periodSnapshots,
     onFinalizePeriod,
     // ปฏิทินร้านก็ต้องมาก่อน — วันปิดร้านไม่นับเป็นวันลา ขาดไปยอดผิดเหมือนกัน
-    enabled: !leavesLoading && !storeCalendarLoading,
+    // และต้อง "ได้ข้อมูลจริง" ไม่ใช่แค่หยุดโหลด — โหลดพลาดก็หยุดโหลดเหมือนกัน
+    enabled: settlementReady,
   });
+
+  const relockPeriod = useCallback(
+    async (yearMonth: string, snapshot: PeriodSnapshot) => {
+      if (!settlementReady)
+        throw new Error("ข้อมูลใบลา/ปฏิทินร้านยังโหลดไม่ครบ — ลองรีเฟรชหน้า");
+      await onRelockPeriod(yearMonth, snapshot);
+    },
+    [settlementReady, onRelockPeriod],
+  );
 
   // draft แก้ไขพนักงาน + modal ที่เปิดอยู่ — ถือไว้ที่ AdminPanel (parent ร่วม)
   // เพื่อให้รอดเมื่อสลับ section แล้วกลับมา (EmployeeAdminPanel ถูก unmount)
@@ -155,6 +166,7 @@ export default function AdminPanel({
             employeeDirectory={employeeDirectory}
             storeCalendar={storeCalendar}
             periodCutoffs={periodCutoffs}
+            periodSnapshots={periodSnapshots}
             selectedMonth={adminMonth}
             onSelectMonth={setAdminMonth}
           />
@@ -170,7 +182,7 @@ export default function AdminPanel({
             periodSnapshots={periodSnapshots}
             onClosePeriod={onClosePeriod}
             onReopenPeriod={onReopenPeriod}
-            onRelockPeriod={onRelockPeriod}
+            onRelockPeriod={relockPeriod}
             showToast={showToast}
             selectedMonth={adminMonth}
             onSelectMonth={setAdminMonth}

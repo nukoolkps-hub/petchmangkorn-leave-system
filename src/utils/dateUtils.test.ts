@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addDaysYmd,
   countWorkdays,
+  currentYearMonth,
   dateRange,
   fmtThaiDateTime,
   formatDayListThai,
@@ -163,5 +164,20 @@ describe("formatDayListThai — กางดูว่าไปแทนวัน
 
   it("วันเดียว", () => {
     expect(formatDayListThai(["2026-01-09"])).toBe("9 ม.ค.");
+  });
+});
+
+describe("วันนี้ไม่ค้างข้ามเที่ยงคืน", () => {
+  it("เปิดแอปค้างข้ามคืน/ข้ามเดือน → isFuture/currentYearMonth ขยับตาม", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 5, 30, 23, 59));
+      expect(isFuture("2026-07-01")).toBe(true);
+      vi.setSystemTime(new Date(2026, 6, 1, 0, 1));
+      expect(isFuture("2026-07-01")).toBe(false);
+      expect(currentYearMonth()).toBe("2026-07");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

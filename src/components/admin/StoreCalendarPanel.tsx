@@ -20,6 +20,7 @@ import { BUSINESS_RULES } from "../../constants";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import type { Employee, LeaveEntry, StoreCalendar } from "../../types";
 import {
+  countWorkdays,
   currentYearMonth,
   dateRange,
   fmtShortWithWeekday,
@@ -95,9 +96,11 @@ function leaveOwnerName(lv: LeaveEntry, directory: Employee[]): string {
 }
 
 /** label ของช่วงใบลา · "1 วัน" หรือ "5 วัน (15-19 ก.ค.)" */
-function leaveRangeLabel(lv: LeaveEntry): string {
-  if (lv.start === lv.end) return `${lv.days} วัน`;
-  return `${lv.days} วัน (${fmtShortWithWeekday(lv.start)} – ${fmtShortWithWeekday(lv.end)})`;
+function leaveRangeLabel(lv: LeaveEntry, calendar: StoreCalendar): string {
+  // นับสดตามปฏิทินปัจจุบัน — `lv.days` ค้างค่าตอนยื่น
+  const days = countWorkdays(lv.start, lv.end, calendar);
+  if (lv.start === lv.end) return `${days} วัน`;
+  return `${days} วัน (${fmtShortWithWeekday(lv.start)} – ${fmtShortWithWeekday(lv.end)})`;
 }
 
 export default function StoreCalendarPanel({
@@ -858,7 +861,7 @@ export default function StoreCalendarPanel({
                     <div key={lv.id}>
                       · <b>{leaveOwnerName(lv, employeeDirectory)}</b>{" "}
                       <span className="text-txt-soft">
-                        — {leaveRangeLabel(lv)}
+                        — {leaveRangeLabel(lv, storeCalendar)}
                       </span>
                     </div>
                   ))}

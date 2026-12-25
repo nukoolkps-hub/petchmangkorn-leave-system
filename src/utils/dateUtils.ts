@@ -3,7 +3,6 @@ import {
   THAI_MONTH_NAMES,
   THAI_MONTH_SHORT_NAMES,
   THAI_SHORT_WEEKDAY_NAMES,
-  TODAY,
 } from "../constants";
 
 export function toYMD(d: Date): string {
@@ -17,7 +16,7 @@ export function addDaysYmd(ymd: string, n: number): string {
 }
 
 /** "วันนี้" ค.ศ. "YYYY-MM-DD" — เรียกตอน use เพื่อไม่ stale ข้ามเที่ยงคืน
- *  (`TODAY` ใน constants ค้างค่าตอน module import) */
+ *  (ห้ามเก็บ "วันนี้" เป็นค่าคงที่ระดับ module — เปิดแอปค้างข้ามคืนแล้วเพี้ยน) */
 export function todayYmd(): string {
   return toYMD(new Date());
 }
@@ -137,11 +136,11 @@ export function fmtShortWithWeekday(d: string): string {
 
 /* "YYYY-MM" ของวันนี้ — ใช้เป็น key ของเดือนที่กำลังดู */
 export function currentYearMonth(): string {
-  return TODAY.slice(0, 7);
+  return todayYmd().slice(0, 7);
 }
 
 export function isPast(e: string): boolean {
-  return e < TODAY;
+  return e < todayYmd();
 }
 
 /* ms epoch → "11 มิ.ย. 2569 · 23:58 น." — ใช้กับ timestamp (เช่น goldPrice) */
@@ -156,7 +155,7 @@ export function fmtThaiDateTime(ms: number): string {
 }
 
 export function isFuture(s: string): boolean {
-  return s > TODAY;
+  return s > todayYmd();
 }
 
 /** ลิสต์วันที่ (YYYY-MM-DD) → ข้อความสั้นจัดกลุ่มตามเดือน

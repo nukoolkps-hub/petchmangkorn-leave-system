@@ -122,7 +122,9 @@ export interface AppData {
   dutyAssignmentsToday: DutyAssignmentsSnapshot | null;
   loading: boolean;
   leavesLoading: boolean;
-  storeCalendarLoading: boolean;
+  /** ใบลา + ปฏิทินร้านมาจาก server จริงแล้ว → ล็อกยอดรอบได้
+   *  (โหลดพลาด = false · ต่างจาก `!loading` ซึ่งโหลดพลาดก็เป็น true) */
+  settlementReady: boolean;
   error: Error | null;
 
   addLeave: (leave: Omit<LeaveEntry, "id">) => Promise<string>;

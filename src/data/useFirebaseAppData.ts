@@ -256,7 +256,7 @@ export default function useFirebaseAppData({
     dutyAssignmentsToday: dutyAssignmentsResult.data,
     loading: employeesResult.loading,
     leavesLoading: leavesResult.loading,
-    storeCalendarLoading: storeCalendarResult.loading,
+    settlementReady: leavesResult.ready && storeCalendarResult.ready,
     error,
     addLeave,
     deleteLeave,

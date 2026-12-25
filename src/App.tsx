@@ -142,7 +142,7 @@ export default function LeaveApp() {
     periodSnapshots,
     loading,
     leavesLoading,
-    storeCalendarLoading,
+    settlementReady,
     error,
     addLeave: addLeaveAction,
     deleteLeave: deleteLeaveAction,
@@ -364,14 +364,12 @@ export default function LeaveApp() {
                       histDetail={leaveForm.histDetail}
                       setHistDetail={leaveForm.setHistDetail}
                       myLeaves={leaveForm.myLeaves}
-                      balance={leaveForm.balance}
-                      used={leaveForm.used}
                       days={leaveForm.days}
-                      remain={leaveForm.remain}
                       overLimit={leaveForm.overLimit}
                       onValidate={leaveForm.validateAndSetErrors}
                       onSubmit={() => {
-                        if (profile) leaveForm.submit(profile);
+                        // ต้อง return promise — ปุ่มยืนยันถึงจะค้าง "กำลังบันทึก" กันกดซ้ำ
+                        if (profile) return leaveForm.submit(profile);
                       }}
                       onResetForm={leaveForm.reset}
                       onDelete={(id: string | number) =>
@@ -395,7 +393,7 @@ export default function LeaveApp() {
                         onSectionChange={tryChangeAdminSection}
                         allLeaves={allLeaves}
                         leavesLoading={leavesLoading}
-                        storeCalendarLoading={storeCalendarLoading}
+                        settlementReady={settlementReady}
                         employeeDirectory={employeeDirectory}
                         onDelete={leaveForm.handleDelete}
                         onAddLeave={addLeaveAction}

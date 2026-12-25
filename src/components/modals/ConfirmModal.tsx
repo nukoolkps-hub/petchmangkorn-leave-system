@@ -1,10 +1,23 @@
 import { Trash2 as IconTrash } from "lucide-react";
 import { LEAVE_TYPES } from "../../constants";
-import { fmtDate } from "../../utils/dateUtils";
+import type { LeaveEntry, StoreCalendar } from "../../types";
+import { countWorkdays, fmtDate } from "../../utils/dateUtils";
 import BaseModal from "../shared/BaseModal";
 
+interface Props {
+  leave: LeaveEntry | null;
+  storeCalendar?: StoreCalendar | null;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
 /* ─── Delete Confirm Modal ─────────────────────────────────────── */
-export default function ConfirmModal({ leave, onConfirm, onCancel }) {
+export default function ConfirmModal({
+  leave,
+  storeCalendar,
+  onConfirm,
+  onCancel,
+}: Props) {
   if (!leave) return null;
   const lt = LEAVE_TYPES.find((t) => t.id === leave.type);
   return (
@@ -33,7 +46,9 @@ export default function ConfirmModal({ leave, onConfirm, onCancel }) {
         · {fmtDate(leave.start)}
         {leave.start !== leave.end ? ` – ${fmtDate(leave.end)}` : ""}
         <br />
-        <span className="text-sm text-txt-soft">({leave.days} วันทำการ)</span>
+        <span className="text-sm text-txt-soft">
+          ({countWorkdays(leave.start, leave.end, storeCalendar)} วันทำการ)
+        </span>
       </div>
       <div className="flex gap-2.5">
         <button

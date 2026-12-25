@@ -10,11 +10,10 @@ import {
   COLORS,
   THAI_MONTH_NAMES,
   THAI_SHORT_WEEKDAY_NAMES,
-  TODAY,
 } from "../../constants";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import type { StoreCalendar } from "../../types";
-import { fmtShort, toYMD } from "../../utils/dateUtils";
+import { fmtShort, todayYmd, toYMD } from "../../utils/dateUtils";
 import {
   CAL_NAV_BTN,
   CAL_SELECTED_DAY_BG,
@@ -130,7 +129,7 @@ export default function CalendarPicker({
       return "weekend";
     }
     if (value && ds === value) return "selected";
-    if (ds === TODAY) return "today";
+    if (ds === todayYmd()) return "today";
     return "normal";
   }
   const has = !!value;

@@ -90,6 +90,8 @@ function signed(n: number): string {
 function driftLabel(d: SettlementDrift): string {
   if (d.lockedNet === undefined) return `${d.name}: เพิ่งเพิ่มเข้าระบบ`;
   if (d.liveNet === undefined) return `${d.name}: ถูกลบออกจากระบบ`;
+  if (d.lockedNet === d.liveNet)
+    return `${d.name}: สุทธิเท่าเดิม (${signed(d.liveNet)}) แต่ยอดหัก/โบนัสเปลี่ยน`;
   return `${d.name}: ${signed(d.lockedNet)} → ${signed(d.liveNet)}`;
 }
 
