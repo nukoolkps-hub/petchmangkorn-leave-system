@@ -45,7 +45,15 @@ Deploy เกิดอัตโนมัติเมื่อ push เข้า 
 
 **LINE Login:** ระหว่างแลก `code` ห้าม reload หน้า — `code`/`state` ใช้ได้
 ครั้งเดียว · `BootLoadingScreen` รับ `autoReload={false}` ตอนนั้น (ดู `main.tsx`)
-และ `completeLineLogin` ล้าง `line_login_state` **หลังแลกสำเร็จ** เท่านั้น
+· `AuthContext` ล้าง `code`/`state` ออกจาก URL **ก่อน**แลก · state ที่ client
+เก็บใน localStorage เป็นแค่ชั้นเสริม "ไม่เจอ ≠ ไม่ตรง" (`src/utils/loginState.ts`)
+— ตัวตัดสินจริงคือ `lineAuth`
+
+**ลบพนักงาน = ถอนสิทธิ์เข้าระบบด้วย** (`functions/src/auth/revokeEmployeeAccess.ts`
+· ทันที + กวาดทุกคืน 04:30 · ADMIN ไม่โดน)
+
+**ลิสต์ว่างจาก Firestore ตอนเน็ตหลุด ≠ ไม่มีข้อมูล** — `employees` / `leaves` /
+`storeCalendar` เชื่อ "ว่าง" เมื่อ server ยืนยันแล้วเท่านั้น (`src/utils/confirmedSnapshot.ts`)
 
 **หน้าโหลดตอนเปิดแอป มีชิ้นเดียวทั้งระบบ** — ฝังใน `index.html` (`#boot-splash`)
 ขึ้นก่อน JS มา · โลโก้ PETCHMANGKORN คือแถบโหลด (เส้นจาง → เส้นทอง) ·
@@ -135,7 +143,7 @@ useAppData() → useFirebaseAppData() → Firestore real-time (onSnapshot)
 | `src/components/admin/EmployeeAdminPanel.tsx` + `EmployeeEditModal.tsx` | จัดการพนักงาน: list (ลากเรียง) + ฟอร์มแก้ไข |
 | `src/components/admin/LeaveSummaryPanel.tsx` / `LeaveListPanel.tsx` | สรุปลา / รายการลา |
 | `src/components/admin/PeriodSettlementPanel.tsx` | section "สรุปรอบจ่าย" — แถบรอบ + ตารางสรุปเงิน |
-| `src/hooks/usePeriodLock.ts` | ล็อกยอดรอบที่ถึงเวลา — เรียกที่ `AdminPanel` (ต้องส่ง `enabled: !leavesLoading`) |
+| `src/hooks/usePeriodLock.ts` | ล็อกยอดรอบที่ถึงเวลา — เรียกที่ `AdminPanel` (ต้องส่ง `enabled` = ใบลา + ปฏิทินร้านโหลดครบ) |
 | `src/components/admin/PayrollPeriodBar.tsx` | แถบรอบจ่าย + ปุ่มปิด/เปิดรอบ |
 | `src/components/admin/PeriodSettlementTable.tsx` | ตารางสรุปเงินทั้งรอบ (ทุกคน) + ปุ่มคัดลอก |
 | `src/utils/payrollPeriod.ts` | **Single source** ของขอบเขตรอบจ่าย (มี unit test) |
@@ -308,7 +316,7 @@ admin เลือกวันแล้วกด **"ปิดรอบ"** ที
 ไปแก้ย้อนหลัง** ซึ่งต้องเปิดแอปอยู่แล้ว — พอเปิด useEffect จะล็อกให้ก่อน
 (พนักงานยื่นใบลาใหม่ได้เฉพาะวันนี้เป็นต้นไป ซึ่งตกรอบถัดไปแล้ว)
 
-> ⚠️ **`usePeriodLock` ต้องรอ `leaves` โหลดครบก่อนเสมอ** (`enabled: !leavesLoading`)
+> ⚠️ **`usePeriodLock` ต้องรอ `leaves` + `storeCalendar` โหลดครบก่อนเสมอ** (`enabled`)
 > `/config/payrollPeriods` เป็น doc เดียวมักมาถึงก่อน query ใบลา — ถ้าล็อกตอน
 > `allLeaves` ยังว่าง จะได้ยอด "ทุกคนไม่ถูกหัก + ได้โบนัสเต็ม" แล้ว `pending`
 > พลิกเป็น false ถาวร แก้ได้ทางเดียวคือให้ admin กด "ยึดยอดใหม่"

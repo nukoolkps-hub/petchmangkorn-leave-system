@@ -42,6 +42,24 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
+/** อ่าน ?code&state จาก LINE callback แล้ว "ล้างออกจาก URL ทันที" —
+ *  code/state เป็น single-use · ถ้า URL ยังถืออยู่ตอนหน้า reload (auto-reload
+ *  ของ BootLoadingScreen · user กด refresh · LINE webview restore) จะแลกซ้ำ
+ *  → server ปฏิเสธ "already-used state" ทั้งที่ login รอบแรกกำลังจะสำเร็จ */
+function takeLineCallbackParams(): {
+  code: string;
+  state: string;
+  error: string | null;
+} | null {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get("code");
+  const state = params.get("state");
+  const error = params.get("error");
+  if (!error && !(code && state)) return null;
+  window.history.replaceState({}, "", window.location.pathname);
+  return { code: code ?? "", state: state ?? "", error };
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,35 +78,30 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   /* ─── Auto-handle LINE Login callback ─────────────────────── */
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get("code");
-    const state = params.get("state");
+    if (lineCallbackHandledRef.current) return;
+    const cb = takeLineCallbackParams();
+    if (!cb) return;
+    lineCallbackHandledRef.current = true;
 
-    // If URL has ?code=, this is a LINE Login callback
-    if (code && state && !handlingCallback && !lineCallbackHandledRef.current) {
-      lineCallbackHandledRef.current = true;
-      setHandlingCallback(true);
-      setLoading(true);
-      setError(null);
-
-      completeLineLogin()
-        .then((firebaseUser) => {
-          setUser(firebaseUser);
-          // Clean up URL (remove ?code=&state= params)
-          window.history.replaceState({}, "", window.location.pathname);
-        })
-        .catch((err) => {
-          console.error("[Auth] LINE callback failed:", err);
-          setError(err.message || "LINE Login ไม่สำเร็จ");
-          // Clean up URL
-          window.history.replaceState({}, "", window.location.pathname);
-        })
-        .finally(() => {
-          setLoading(false);
-          setHandlingCallback(false);
-        });
+    if (cb.error) {
+      setError(`LINE Login error: ${cb.error}`);
+      return;
     }
-  }, [handlingCallback]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    setHandlingCallback(true);
+    setError(null);
+
+    completeLineLogin({ code: cb.code, state: cb.state })
+      .then(setUser)
+      .catch((err) => {
+        console.error("[Auth] LINE callback failed:", err);
+        setError(err.message || "LINE Login ไม่สำเร็จ");
+      })
+      .finally(() => {
+        setLoading(false);
+        setHandlingCallback(false);
+      });
+  }, []);
 
   /* ─── Sign out ────────────────────────────────────────────── */
   const handleSignOut = useCallback(async () => {

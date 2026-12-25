@@ -82,16 +82,19 @@ export async function isNotificationEnabled(
 	return notificationCache.settings?.[field] !== false;
 }
 
-/* ─── Check if LINE user ID is in admin list ─────────────────── */
+/* ─── Admin list (คั่นด้วย comma/เว้นวรรค) ─────────────────── */
+export function parseAdminLineUserIds(
+	configValue: string | undefined,
+): string[] {
+	return (configValue ?? "")
+		.split(/[,\s]+/)
+		.map((value) => value.trim())
+		.filter(Boolean);
+}
+
 export function isConfiguredAdminLineUser(
 	lineUserId: string,
 	configValue: string | undefined,
 ): boolean {
-	return (
-		configValue
-			?.split(/[,\s]+/)
-			.map((value) => value.trim())
-			.filter(Boolean)
-			.includes(lineUserId) || false
-	);
+	return parseAdminLineUserIds(configValue).includes(lineUserId);
 }

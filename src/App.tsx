@@ -133,6 +133,7 @@ export default function LeaveApp() {
     periodSnapshots,
     loading,
     leavesLoading,
+    storeCalendarLoading,
     error,
     addLeave: addLeaveAction,
     deleteLeave: deleteLeaveAction,
@@ -366,6 +367,7 @@ export default function LeaveApp() {
                         onSectionChange={tryChangeAdminSection}
                         allLeaves={allLeaves}
                         leavesLoading={leavesLoading}
+                        storeCalendarLoading={storeCalendarLoading}
                         employeeDirectory={employeeDirectory}
                         onDelete={leaveForm.handleDelete}
                         onAddLeave={addLeaveAction}

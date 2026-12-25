@@ -194,6 +194,23 @@ describe("getPeriodRangeForIndex / getPeriodRange", () => {
       end: "2026-06-21",
     });
   });
+
+  it("monthly start on day 29-31 does not overflow into the wrong month", () => {
+    // weekly → monthly keeps the old start date (e.g. the 31st)
+    const m = duty({ period: "monthly", rotationStartDate: "2026-01-31" });
+    expect(getPeriodRangeForIndex(m, 1)).toEqual({
+      start: "2026-02-01",
+      end: "2026-02-28",
+    });
+    expect(getPeriodRangeForIndex(m, 3)).toEqual({
+      start: "2026-04-01",
+      end: "2026-04-30",
+    });
+    expect(getPeriodRange(m, "2026-02-15")).toEqual({
+      start: "2026-02-01",
+      end: "2026-02-28",
+    });
+  });
 });
 
 // ─── resolveDutyPool ───────────────────────────────────────────────

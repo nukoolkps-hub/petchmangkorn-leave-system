@@ -24,6 +24,7 @@ import StoreCalendarPanel from "./StoreCalendarPanel";
 export default function AdminPanel({
   allLeaves,
   leavesLoading,
+  storeCalendarLoading,
   employeeDirectory,
   onDelete,
   onAddLeave,
@@ -62,7 +63,8 @@ export default function AdminPanel({
     periodCutoffs,
     periodSnapshots,
     onFinalizePeriod,
-    enabled: !leavesLoading,
+    // ปฏิทินร้านก็ต้องมาก่อน — วันปิดร้านไม่นับเป็นวันลา ขาดไปยอดผิดเหมือนกัน
+    enabled: !leavesLoading && !storeCalendarLoading,
   });
 
   function tryChangeSection(newId: AdminSectionId) {

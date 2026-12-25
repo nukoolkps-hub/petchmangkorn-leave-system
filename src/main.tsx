@@ -12,18 +12,17 @@ import { AuthProvider, useAuth } from "./contexts/AuthContext";
 
 /* ─── Auto-reload เมื่อ chunk hash เก่าค้างใน cache ──────────
    หลัง deploy ใหม่ index.html เก่าจะอ้างไฟล์ chunk ที่หายไปแล้ว
-   จับ vite:preloadError แล้ว reload ครั้งเดียวเพื่อโหลด HTML ใหม่
-   (sessionStorage กัน loop ถ้า reload แล้วยัง error)              */
+   จับ vite:preloadError แล้ว reload เพื่อโหลด HTML ใหม่ · เพิ่ง reload ไปไม่ถึง
+   1 นาทีแล้วยังโหลดไม่ได้ = ไม่ใช่ไฟล์เก่า → ปล่อยให้ขึ้นหน้า error แทน
+   (ห้ามล้าง flag ตอน "load" — ยิงก่อนหน้า lazy จะโหลด ทำให้ reload วนไม่จบ) */
+const RELOAD_KEY = "vite-preload-reloaded";
+const RELOAD_GAP_MS = 60_000;
 window.addEventListener("vite:preloadError", (event) => {
-  const RELOAD_KEY = "vite-preload-reloaded";
-  if (sessionStorage.getItem(RELOAD_KEY)) return;
+  const last = Number(sessionStorage.getItem(RELOAD_KEY)) || 0;
+  if (Date.now() - last < RELOAD_GAP_MS) return;
   event.preventDefault();
-  sessionStorage.setItem(RELOAD_KEY, "1");
+  sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
   window.location.reload();
-});
-window.addEventListener("load", () => {
-  // ถ้าโหลดสำเร็จ ล้าง flag เพื่อให้ครั้งหน้า reload ได้อีก
-  sessionStorage.removeItem("vite-preload-reloaded");
 });
 
 /* ─── หน้าทำข้อสอบผ่าน QR — **อยู่นอก AuthGate โดยตั้งใจ** ──────────

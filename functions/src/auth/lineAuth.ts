@@ -120,6 +120,7 @@ export const lineAuth = onCall(async (request) => {
 		};
 	}
 
+	let authUserMissing = false;
 	try {
 		const existing = await auth.getUser(profile.userId);
 		// ถ้า claim admin ค้างจากการตั้งครั้งก่อน (เช่นเคยอยู่ใน ADMIN_LINE_USER_ID
@@ -136,10 +137,13 @@ export const lineAuth = onCall(async (request) => {
 			await auth.revokeRefreshTokens(profile.userId);
 		}
 	} catch (error) {
-		if ((error as { code?: string }).code === "auth/user-not-found") {
-			throw new HttpsError("permission-denied", UNPROVISIONED_LINE_USER_MESSAGE);
+		// ไม่มี Auth user ≠ ไม่ใช่พนักงาน — ตัวตัดสินคือ employees.lineUserId
+		// (เขียนได้เฉพาะ ADMIN) ด้านล่าง · Auth user หายได้จากการถอนสิทธิ์
+		// แล้ว ADMIN ผูกกลับทีหลัง → สร้างให้ใหม่ตอน login
+		if ((error as { code?: string }).code !== "auth/user-not-found") {
+			throw error;
 		}
-		throw error;
+		authUserMissing = true;
 	}
 
 	const employeeSnapshot = await getAppFirestore()
@@ -149,6 +153,14 @@ export const lineAuth = onCall(async (request) => {
 		.get();
 	if (employeeSnapshot.empty) {
 		throw new HttpsError("permission-denied", UNPROVISIONED_LINE_USER_MESSAGE);
+	}
+	if (authUserMissing) {
+		await ensureLineAuthUser(
+			auth,
+			profile.userId,
+			profile.displayName,
+			profile.pictureUrl,
+		);
 	}
 
 	// 3. Create Firebase Custom Token for a provisioned LINE user
