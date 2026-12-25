@@ -250,7 +250,8 @@ service cloud.firestore {
         && request.resource.data.status == 'draft';
 
       // แก้ได้เฉพาะตอนยังเป็นร่าง · การเผยแพร่ (draft → published) ก็เป็น
-      // update ครั้งหนึ่ง จึงผ่านเงื่อนไขนี้ได้ แล้วหลังจากนั้นล็อกถาวร
+      // update ครั้งหนึ่ง จึงผ่านเงื่อนไขนี้ได้ · หลังจากนั้นแก้เนื้อหาได้ทาง
+      // callable `updatePublishedQuizSet` เท่านั้น (ตรึงโจทย์เดิมลงใบเก่าก่อน)
       //
       // **ข้อยกเว้นเดียวของชุดที่เผยแพร่แล้ว: เปลี่ยน `title` อย่างเดียว** —
       // ชื่อเป็นแค่ป้ายเรียก ไม่ใช่สิ่งที่ใช้ตรวจ (โจทย์/จำนวนข้อ/เวลา/เกณฑ์
@@ -277,7 +278,9 @@ service cloud.firestore {
         && request.resource.data.submittedAt == null
         && request.resource.data.answers.size() == 0
         // เริ่มมาแล้วมีคะแนนติดมาด้วยไม่ได้
-        && !('grades' in request.resource.data);
+        && !('grades' in request.resource.data)
+        // โจทย์ที่ตรึงไว้ในใบ เขียนได้เฉพาะ callable `updatePublishedQuizSet`
+        && !('quizSnapshot' in request.resource.data);
 
       // เจ้าของ: ตอบ/ส่ง/ยกเลิก ได้จนกว่าจะส่ง · admin: ให้คะแนนได้ตลอด
       allow update: if (quizOwner() && quizStillOpen()

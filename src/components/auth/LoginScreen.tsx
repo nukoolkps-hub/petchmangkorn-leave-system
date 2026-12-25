@@ -290,7 +290,7 @@ export default function LoginScreen({ loading, error }: LoginScreenProps) {
 
           {/* Footer */}
           <div className="text-center mt-6 text-gold-lt/25 text-sm">
-            Haangpetchthongmukda Co., Ltd
+            Haangthongpetchmangkorn Co., Ltd
           </div>
         </div>
       </div>

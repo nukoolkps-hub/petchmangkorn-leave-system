@@ -21,19 +21,22 @@ import { randomBytes } from "node:crypto";
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { getAppFirestore } from "../helpers/config.js";
+import { sanitizeAnswers } from "./guestAnswers.js";
 
 /** ชื่อผู้สอบยาวเกินนี้ถือว่าผิดปกติ */
 const MAX_NAME_CHARS = 60;
-/** คำตอบต่อข้อ — กันข้อความยาวผิดปกติจน doc บวม */
-const MAX_ANSWER_CHARS = 4_000;
-/** กันยิงคำตอบมั่วเป็นพันคีย์จน doc บวมเกิน 1MB ของ Firestore */
-const MAX_ANSWER_KEYS = 200;
 /** กันคนที่ได้รหัสรอบไปแล้วยิงสร้างใบสอบรัว — 1 รอบสอบจริงไม่เกินนี้แน่ */
 const MAX_ATTEMPTS_PER_ROUND = 80;
 
+/** ต้องตรงกับ `QuizQuestion` ใน `src/content/quiz/basicExam.ts` — หน้าทำ
+ *  ข้อสอบผ่าน QR ต้องได้ตัวเลือก (1 2 3 4 …) / ช่องตอบย่อยไปด้วย ไม่งั้นข้อพวกนั้น
+ *  กลายเป็นช่องพิมพ์เปล่าๆ · **ไม่มีเฉลยในชุดข้อสอบ** จึงไม่มีอะไรต้องตัดออก */
 interface QuizQuestion {
 	id: string;
 	text: string;
+	kind?: "choice";
+	choices?: string[];
+	fields?: { id: string; label: string }[];
 }
 
 interface QuizSetLite {
@@ -77,14 +80,32 @@ interface GuestJoinResult extends GuestState {
 	token: string;
 }
 
+/** ต้องตรงกับ `normalizeQuestion` ใน `src/utils/quizQuestion.ts` */
 function toQuestions(raw: unknown): QuizQuestion[] {
 	if (!Array.isArray(raw)) return [];
-	return raw
-		.map((r) => {
-			const q = r as { id?: unknown; text?: unknown };
-			return { id: String(q.id ?? ""), text: String(q.text ?? "") };
-		})
-		.filter((q) => q.id.length > 0);
+	const out: QuizQuestion[] = [];
+	for (const r of raw) {
+		const q = (r ?? {}) as Record<string, unknown>;
+		const id = String(q.id ?? "");
+		if (!id) continue;
+		const item: QuizQuestion = { id, text: String(q.text ?? "") };
+		if (q.kind === "choice") {
+			item.kind = "choice";
+			item.choices = Array.isArray(q.choices)
+				? q.choices.map((c) => String(c ?? ""))
+				: [];
+		} else if (Array.isArray(q.fields)) {
+			const fields = q.fields
+				.map((f) => {
+					const ff = (f ?? {}) as Record<string, unknown>;
+					return { id: String(ff.id ?? ""), label: String(ff.label ?? "") };
+				})
+				.filter((f) => f.id.length > 0);
+			if (fields.length > 0) item.fields = fields;
+		}
+		out.push(item);
+	}
+	return out;
 }
 
 /** ตัดช่องว่างหัว-ท้าย + ยุบช่องว่างซ้อน แล้วเทียบแบบไม่สนตัวพิมพ์
@@ -140,20 +161,6 @@ async function readPriceSnapshot(
 		capturedAt: now,
 		priceUpdatedAt: updatedAt,
 	};
-}
-
-/** คำตอบที่ส่งมา → ของที่เขียนลง Firestore ได้จริง (ตัดขยะ/จำกัดขนาด) */
-function sanitizeAnswers(raw: unknown): Record<string, string> {
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
-	const out: Record<string, string> = {};
-	let keys = 0;
-	for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-		if (keys >= MAX_ANSWER_KEYS) break;
-		if (typeof v !== "string") continue;
-		out[k] = v.slice(0, MAX_ANSWER_CHARS);
-		keys += 1;
-	}
-	return out;
 }
 
 function toState(
@@ -277,23 +284,28 @@ export const quizGuestJoin = onCall(async (req): Promise<GuestJoinResult> => {
 	}
 
 	const quizId = String(round.quizId ?? "");
-	const quizSnap = await db.doc(`quizSets/${quizId}`).get();
-	if (!quizSnap.exists) {
-		throw new HttpsError("not-found", "ไม่พบชุดข้อสอบของรอบนี้ — แจ้ง ADMIN");
-	}
-	const q = quizSnap.data() as Record<string, unknown>;
-	const quiz: QuizSetLite = {
-		id: quizId,
-		title: String(q.title ?? ""),
-		durationMinutes: Number(q.durationMinutes ?? 0),
-		passPercent: Number(q.passPercent ?? 0),
-		rules: Array.isArray(q.rules) ? q.rules.map(String) : [],
-		main: toQuestions(q.main),
-		general: toQuestions(q.general),
+	const setRef = db.doc(`quizSets/${quizId}`);
+	const readQuiz = (snap: FirebaseFirestore.DocumentSnapshot): QuizSetLite => {
+		if (!snap.exists) {
+			throw new HttpsError("not-found", "ไม่พบชุดข้อสอบของรอบนี้ — แจ้ง ADMIN");
+		}
+		const q = snap.data() as Record<string, unknown>;
+		const lite: QuizSetLite = {
+			id: quizId,
+			title: String(q.title ?? ""),
+			durationMinutes: Number(q.durationMinutes ?? 0),
+			passPercent: Number(q.passPercent ?? 0),
+			rules: Array.isArray(q.rules) ? q.rules.map(String) : [],
+			main: toQuestions(q.main),
+			general: toQuestions(q.general),
+		};
+		if (lite.main.length === 0 || lite.durationMinutes <= 0) {
+			throw new HttpsError("failed-precondition", "ชุดข้อสอบของรอบนี้ไม่สมบูรณ์");
+		}
+		return lite;
 	};
-	if (quiz.main.length === 0 || quiz.durationMinutes <= 0) {
-		throw new HttpsError("failed-precondition", "ชุดข้อสอบของรอบนี้ไม่สมบูรณ์");
-	}
+	// เช็คเร็วก่อนทำงานอื่น (ชุดหาย/ไม่สมบูรณ์ = ไม่ต้องไปอ่านราคา/พนักงาน)
+	readQuiz(await setRef.get());
 
 	const used = await db
 		.collection("quizAttempts")
@@ -312,24 +324,33 @@ export const quizGuestJoin = onCall(async (req): Promise<GuestJoinResult> => {
 	const token = randomBytes(24).toString("hex");
 
 	const ref = db.collection("quizAttempts").doc();
-	await ref.set({
-		quizId,
-		// **ไม่มีเจ้าของที่เป็น auth uid** — ใบนี้แก้ได้ผ่าน function นี้เท่านั้น
-		// (`firestore.rules` เทียบ `request.auth.uid == resource.data.uid` ซึ่ง
-		// ไม่มีทางตรงกับค่าว่าง → client คนไหนก็เขียนทับไม่ได้)
-		uid: "",
-		guestToken: token,
-		roundCode,
-		viaGuestLink: true,
-		employeeId,
-		employeeName: name,
-		startedAt: now,
-		startedAtServer: FieldValue.serverTimestamp(),
-		durationMinutes: quiz.durationMinutes,
-		answers: {},
-		submittedAt: null,
-		cancelledAt: null,
-		priceSnapshot,
+	// อ่านโจทย์ + สร้างใบใน transaction เดียว — `updatePublishedQuizSet` ตรึงโจทย์
+	// เดิมลงใบที่มีอยู่ "ตอนนั้น" · ถ้าอ่านโจทย์นอก transaction แล้ว ADMIN แก้ชุด
+	// ระหว่างที่ใบนี้ยังไม่ถูกสร้าง ใบนี้จะไม่ถูกตรึง → ผู้สอบได้โจทย์เดิม แต่
+	// หน้าตรวจอ่านโจทย์ใหม่ (คำตอบไม่ตรงข้อ) · transaction ชนกับการเขียนชุด →
+	// ฝั่งใดฝั่งหนึ่งลองใหม่ ได้โจทย์ที่ตรงกับที่ใบจะถูกตรวจเสมอ
+	const quiz = await db.runTransaction(async (tx) => {
+		const lite = readQuiz(await tx.get(setRef));
+		tx.create(ref, {
+			quizId,
+			// **ไม่มีเจ้าของที่เป็น auth uid** — ใบนี้แก้ได้ผ่าน function นี้เท่านั้น
+			// (`firestore.rules` เทียบ `request.auth.uid == resource.data.uid` ซึ่ง
+			// ไม่มีทางตรงกับค่าว่าง → client คนไหนก็เขียนทับไม่ได้)
+			uid: "",
+			guestToken: token,
+			roundCode,
+			viaGuestLink: true,
+			employeeId,
+			employeeName: name,
+			startedAt: now,
+			startedAtServer: FieldValue.serverTimestamp(),
+			durationMinutes: lite.durationMinutes,
+			answers: {},
+			submittedAt: null,
+			cancelledAt: null,
+			priceSnapshot,
+		});
+		return lite;
 	});
 
 	console.log(
@@ -375,9 +396,16 @@ export const quizGuestSync = onCall(
 
 		let quiz: QuizSetLite | undefined;
 		if (data.includeQuiz === true) {
-			const quizSnap = await db.doc(`quizSets/${attempt.quizId}`).get();
-			if (quizSnap.exists) {
-				const q = quizSnap.data() as Record<string, unknown>;
+			// ใบที่ถูกตรึงโจทย์ไว้ (ADMIN แก้ชุดหลังใบนี้เริ่ม) ต้องได้โจทย์เดิม
+			// ไม่ใช่โจทย์ที่แก้ทีหลัง — ดู `updatePublishedQuizSet`
+			const frozen = attempt.quizSnapshot as
+				| Record<string, unknown>
+				| undefined;
+			const quizSnap = frozen
+				? null
+				: await db.doc(`quizSets/${attempt.quizId}`).get();
+			if (frozen || quizSnap?.exists) {
+				const q = (frozen ?? quizSnap?.data() ?? {}) as Record<string, unknown>;
 				quiz = {
 					id: String(attempt.quizId ?? ""),
 					title: String(q.title ?? ""),

@@ -24,6 +24,7 @@ import {
   subscribeNotificationSettings,
   updateNotificationSettings,
 } from "../../firebase/notificationSettings";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import ToggleSwitch from "../shared/ToggleSwitch";
 
 type ToggleField =
@@ -44,6 +45,7 @@ export default function LineBotNotificationsPanel({
   // Optimistic override — flip toggle ทันทีโดยไม่รอ Firestore round-trip
   const [optimistic, setOptimistic] = useState<NotificationSettings>({});
   const [newTarget, setNewTarget] = useState("");
+  useUnsavedChanges(!!newTarget.trim());
   const [savingTargets, setSavingTargets] = useState(false);
 
   useEffect(() => {

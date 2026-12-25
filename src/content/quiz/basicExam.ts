@@ -15,10 +15,27 @@
    โจทย์เป็นอัตนัยล้วน (คำนวณ + อธิบาย) ไม่มีตัวเลือก ระบบตรวจเองไม่ได้ —
    ADMIN อ่านคำตอบแล้วกดผ่าน/ไม่ผ่านรายข้อ (ดู `scoreAttempt`)          */
 
+/** รูปแบบการตอบ — ไม่ระบุ = `"text"` (ข้อเก่าทุกข้อ · migrate-on-read) */
+export type QuizQuestionKind = "text" | "choice";
+
+/** ช่องตอบย่อยของข้อพิมพ์ตอบ เช่น "1 กรัม" / "1/2 สลึง" */
+export interface QuizAnswerField {
+  /** key ของช่องนี้ในคำตอบ — ห้ามเปลี่ยน/ใช้ซ้ำภายในข้อเดียวกัน */
+  id: string;
+  label: string;
+}
+
 export interface QuizQuestion {
   /** key ของคำตอบ — ห้ามเปลี่ยนหลังมีคนทำข้อสอบแล้ว */
   id: string;
   text: string;
+  /** ไม่มี = พิมพ์ตอบ */
+  kind?: QuizQuestionKind;
+  /** ตัวเลือก 1 2 3 4 … (เฉพาะ `kind: "choice"`) — **ไม่มีเฉลยเก็บไว้โดยตั้งใจ**
+   *  `quizSets` อ่านได้ทุก signed-in เก็บเฉลยไว้ตรงนี้ = พนักงานเปิดดูได้ */
+  choices?: string[];
+  /** ช่องตอบย่อยของข้อพิมพ์ตอบ — ไม่มี/ว่าง = ช่องพิมพ์ช่องเดียวแบบเดิม */
+  fields?: QuizAnswerField[];
 }
 
 export interface QuizSet {

@@ -17,6 +17,8 @@ import { PAGE_TITLES } from "./navConfig";
 interface MobileHeaderProps {
   profile: any;
   isAdmin?: boolean;
+  /** ชื่อหมวด ADMIN ที่เปิดอยู่ */
+  adminTitle?: string;
   holding?: boolean;
   onEditProfile: () => void;
   onShowManual: () => void;
@@ -30,6 +32,7 @@ interface MobileHeaderProps {
 export default function MobileHeader({
   profile,
   isAdmin = false,
+  adminTitle,
   holding = false,
   onEditProfile,
   onShowManual,
@@ -101,7 +104,7 @@ export default function MobileHeader({
             </div>
           ) : (
             <div className="text-white font-bold text-xl">
-              {PAGE_TITLES[tab]}
+              {(tab === "admin" && adminTitle) || PAGE_TITLES[tab]}
             </div>
           )}
         </div>

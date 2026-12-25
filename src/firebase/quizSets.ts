@@ -24,22 +24,13 @@ import {
   updateDoc,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import type { QuizQuestion, QuizSet } from "../content/quiz/basicExam";
+import type { QuizSet } from "../content/quiz/basicExam";
+import { normalizeQuestions } from "../utils/quizQuestion";
 import type { EditableQuizSet } from "../utils/quizSetEdit";
 import { db, functions } from "./config";
 
 const COL = "quizSets";
 const ACTIVE_PATH = "config/quizActive";
-
-function toQuestions(raw: unknown): QuizQuestion[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
-    .map((r) => {
-      const q = r as { id?: unknown; text?: unknown };
-      return { id: String(q.id ?? ""), text: String(q.text ?? "") };
-    })
-    .filter((q) => q.id.length > 0);
-}
 
 function toQuizSet(id: string, data: Record<string, unknown>): EditableQuizSet {
   return {
@@ -48,8 +39,8 @@ function toQuizSet(id: string, data: Record<string, unknown>): EditableQuizSet {
     durationMinutes: Number(data.durationMinutes ?? 0),
     passPercent: Number(data.passPercent ?? 0),
     rules: Array.isArray(data.rules) ? data.rules.map(String) : [],
-    main: toQuestions(data.main),
-    general: toQuestions(data.general),
+    main: normalizeQuestions(data.main),
+    general: normalizeQuestions(data.general),
     status: data.status === "published" ? "published" : "draft",
     createdAt: Number(data.createdAt ?? 0),
     createdBy: String(data.createdBy ?? ""),
@@ -102,8 +93,9 @@ export async function createQuizDraft(
     durationMinutes: quiz.durationMinutes,
     passPercent: quiz.passPercent,
     rules: quiz.rules,
-    main: quiz.main,
-    general: quiz.general,
+    // normalize ก่อนเขียน — ร่างที่แก้อยู่อาจมี key ค้าง/undefined (Firestore ปฏิเสธ)
+    main: normalizeQuestions(quiz.main),
+    general: normalizeQuestions(quiz.general),
     status: "draft",
     createdAt: Date.now(),
     createdAtServer: serverTimestamp(),
@@ -118,8 +110,9 @@ export async function saveQuizDraft(quiz: QuizSet): Promise<void> {
     durationMinutes: quiz.durationMinutes,
     passPercent: quiz.passPercent,
     rules: quiz.rules,
-    main: quiz.main,
-    general: quiz.general,
+    // normalize ก่อนเขียน — ร่างที่แก้อยู่อาจมี key ค้าง/undefined (Firestore ปฏิเสธ)
+    main: normalizeQuestions(quiz.main),
+    general: normalizeQuestions(quiz.general),
   });
 }
 
@@ -190,4 +183,31 @@ export async function deletePublishedQuizSet(quizId: string): Promise<void> {
     "deleteQuizSet",
   );
   await call({ quizId });
+}
+
+/** แก้ชุดที่เผยแพร่แล้ว — ผ่าน Cloud Function เพราะต้องตรึงโจทย์เดิมลงใบสอบ
+ *  ที่อ้างถึงทุกใบก่อน (`attempt.quizSnapshot`) ใน transaction เดียวกับการเขียน
+ *  ชุดใหม่ · client update ชุดที่ published ตรงๆ ไม่ได้ (firestore.rules)
+ *
+ *  คืนจำนวนใบที่เพิ่งถูกตรึง (ใบที่เคยตรึงไว้แล้วจากการแก้ครั้งก่อนไม่นับซ้ำ) */
+export async function updatePublishedQuizSet(quiz: QuizSet): Promise<number> {
+  const call = httpsCallable<
+    {
+      quizId: string;
+      quiz: Omit<QuizSet, "id">;
+    },
+    { updated: boolean; frozenAttempts: number }
+  >(functions, "updatePublishedQuizSet");
+  const res = await call({
+    quizId: quiz.id,
+    quiz: {
+      title: quiz.title,
+      durationMinutes: quiz.durationMinutes,
+      passPercent: quiz.passPercent,
+      rules: quiz.rules,
+      main: normalizeQuestions(quiz.main),
+      general: normalizeQuestions(quiz.general),
+    },
+  });
+  return res.data.frozenAttempts;
 }

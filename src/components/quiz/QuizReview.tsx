@@ -1,5 +1,5 @@
 /* ─── QuizReview — ADMIN อ่านคำตอบแล้วให้คะแนน ────────────────────────
-   ข้อสอบเป็นอัตนัยล้วน (คำนวณ + อธิบาย) ระบบตรวจเองไม่ได้ → ADMIN กด
+   ระบบไม่เก็บเฉลย (รวมข้อเลือกตอบ) จึงตรวจเองไม่ได้ → ADMIN กด
    ผ่าน/ไม่ผ่านรายข้อ แล้วระบบคิด % + ตัดสินเกณฑ์ให้
 
    ตรวจค้างไว้ได้ — กดบันทึกตอนตรวจไม่ครบก็เก็บผลเท่าที่ตรวจ แล้ว
@@ -16,8 +16,11 @@ import {
 import { useState } from "react";
 import type { QuizSet } from "../../content/quiz/basicExam";
 import { gradeQuizAttempt } from "../../firebase/quizAttempts";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { fmtThaiDateTime } from "../../utils/dateUtils";
 import { type QuizAttempt, scoreAttempt } from "../../utils/quizAttempt";
+import { choiceAnswerText, questionKind } from "../../utils/quizQuestion";
+import UnsavedLeaveModal from "../shared/UnsavedLeaveModal";
 
 interface Props {
   quiz: QuizSet;
@@ -43,6 +46,15 @@ export default function QuizReview({
   );
   const [note, setNote] = useState(attempt.note ?? "");
   const [saving, setSaving] = useState(false);
+
+  // ผลตรวจที่กดไว้แต่ยังไม่บันทึก — เตือนก่อนออก
+  const savedGrades = attempt.grades ?? {};
+  const dirty =
+    note !== (attempt.note ?? "") ||
+    Object.keys(grades).length !== Object.keys(savedGrades).length ||
+    Object.entries(grades).some(([id, pass]) => savedGrades[id] !== pass);
+  useUnsavedChanges(dirty);
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   const score = scoreAttempt({ grades }, quiz);
   async function handleSave() {
@@ -77,9 +89,15 @@ export default function QuizReview({
 
   return (
     <div className="font-sans">
+      {confirmLeave && (
+        <UnsavedLeaveModal
+          onStay={() => setConfirmLeave(false)}
+          onLeave={onBack}
+        />
+      )}
       <button
         type="button"
-        onClick={onBack}
+        onClick={() => (dirty ? setConfirmLeave(true) : onBack())}
         className="mb-3 inline-flex items-center gap-1 text-sm font-bold text-maroon font-[inherit] cursor-pointer"
       >
         <IconChevronLeft size={16} strokeWidth={2.4} />
@@ -198,9 +216,18 @@ export default function QuizReview({
                   <span className="shrink-0 mt-[2px] w-5 h-5 rounded-full bg-maroon text-white text-[11px] font-extrabold flex items-center justify-center">
                     {i + 1}
                   </span>
-                  <p className="flex-1 text-base text-txt-mid leading-relaxed">
-                    {q.text}
-                  </p>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-base text-txt-mid leading-relaxed">
+                      {q.text}
+                    </p>
+                    {questionKind(q) === "choice" && (
+                      <ul className="mt-1.5 text-sm text-txt-soft leading-relaxed">
+                        {(q.choices ?? []).map((_, ci) => (
+                          <li key={ci}>{choiceAnswerText(q, ci)}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
                 </div>
 
                 <div

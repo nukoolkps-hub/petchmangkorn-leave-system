@@ -119,6 +119,12 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   },
 ];
 
+/** หมวดบนแถบล่างของมือถือ (ที่เหลืออยู่ในปุ่ม "เมนู") */
+const PINNED_IDS: AdminGroupId[] = ["calendar", "leave", "duty", "training"];
+export const ADMIN_PINNED_GROUPS = ADMIN_NAV_GROUPS.filter((g) =>
+  PINNED_IDS.includes(g.id),
+);
+
 export function getAdminGroupForSection(
   section: AdminSectionId,
 ): AdminNavGroup {
@@ -126,5 +132,16 @@ export function getAdminGroupForSection(
     ADMIN_NAV_GROUPS.find((group) =>
       group.items.some((item) => item.id === section),
     ) || ADMIN_NAV_GROUPS[0]
+  );
+}
+
+export const DEFAULT_ADMIN_SECTION: AdminSectionId = "calendar-view";
+
+/** ค่าที่จำไว้ก่อนรีเฟรช → section · ไม่มี/ไม่รู้จัก (หมวดถูกเปลี่ยนชื่อหรือ
+ *  เอาออกใน version ใหม่) = หน้าเริ่มต้น ไม่งั้นได้หน้าว่าง */
+export function restoreAdminSection(saved: string | null): AdminSectionId {
+  return (
+    ADMIN_NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === saved)?.id ??
+    DEFAULT_ADMIN_SECTION
   );
 }

@@ -16,6 +16,7 @@ import {
   moveQuestion,
   nextQuestionId,
   nextQuizTitle,
+  quizDraftDiffers,
   quizSetDeletion,
   sanitizeQuizTitle,
   validateQuizSet,
@@ -241,6 +242,13 @@ describe("ลบชุดข้อสอบเก่า", () => {
     expect(d.reason).toContain("3");
   });
 
+  it("ชุดของรอบสอบ QR ที่ยังเปิดอยู่ = ลบไม่ได้ (รอบตรึงชุดไว้)", () => {
+    const d = quizSetDeletion("old", "active", 0, "old");
+    expect(d.canDelete).toBe(false);
+    expect(d.reason).toContain("ปิดรอบสอบ");
+    expect(quizSetDeletion("old", "active", 0, "other").canDelete).toBe(true);
+  });
+
   it("ชุดที่ใช้สอบอยู่ = ลบไม่ได้ แม้ยังไม่มีใครสอบ", () => {
     const d = quizSetDeletion("active", "active", 0);
     expect(d.canDelete).toBe(false);
@@ -270,5 +278,58 @@ describe("sanitizeQuizTitle — เปลี่ยนชื่อชุด", () 
 
   it("ยาวเกินไปถูกตัด — การ์ดในหน้า admin ต้องยังอ่านออก", () => {
     expect(sanitizeQuizTitle("ก".repeat(200))).toHaveLength(80);
+  });
+});
+
+describe("quizDraftDiffers — มีของที่ยังไม่บันทึกไหม (เตือนก่อนสลับหน้า)", () => {
+  const base = {
+    title: "ชุด 2569",
+    durationMinutes: 100,
+    passPercent: 70,
+    rules: ["ข้อ 1"],
+    main: [
+      q("m1"),
+      { id: "m2", text: "เลือก", kind: "choice" as const, choices: ["a", "b"] },
+    ],
+    general: [q("g1")],
+  };
+  const copy = () => JSON.parse(JSON.stringify(base));
+
+  it("สำเนาตรงตัว = ไม่ต่าง", () => {
+    expect(quizDraftDiffers(copy(), base)).toBe(false);
+  });
+
+  it("ลำดับ key ต่าง (doc จาก Firestore) = ไม่ต่าง", () => {
+    const d = copy();
+    d.main[1] = { choices: ["a", "b"], kind: "choice", text: "เลือก", id: "m2" };
+    expect(quizDraftDiffers(d, base)).toBe(false);
+  });
+
+  it("field ที่เป็น undefined = เหมือนไม่มี", () => {
+    const d = copy();
+    d.main[0].fields = undefined;
+    expect(quizDraftDiffers(d, base)).toBe(false);
+  });
+
+  it("แก้โจทย์/เวลา/เกณฑ์/กติกา/ลำดับข้อ = ต่าง", () => {
+    const a = copy();
+    a.main[0].text = "แก้แล้ว";
+    expect(quizDraftDiffers(a, base)).toBe(true);
+    const b = copy();
+    b.durationMinutes = 90;
+    expect(quizDraftDiffers(b, base)).toBe(true);
+    const c = copy();
+    c.rules.push("ข้อ 2");
+    expect(quizDraftDiffers(c, base)).toBe(true);
+    const d = copy();
+    d.main.reverse();
+    expect(quizDraftDiffers(d, base)).toBe(true);
+    const e = copy();
+    e.general = [];
+    expect(quizDraftDiffers(e, base)).toBe(true);
+  });
+
+  it("ไม่มีชุดให้เทียบ = ไม่ต่าง (ไม่บล็อกการสลับหน้า)", () => {
+    expect(quizDraftDiffers(copy(), null)).toBe(false);
   });
 });

@@ -17,11 +17,11 @@ import {
   Play as IconPlay,
   Trash2 as IconTrash,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   isKnownQuizId,
+  quizForAttempt,
   resolveActiveQuiz,
-  resolveQuizSet,
 } from "../../content/quiz";
 import type { QuizSet } from "../../content/quiz/basicExam";
 import { useAuth } from "../../contexts/AuthContext";
@@ -98,7 +98,8 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
   );
   /** ชุดของใบนั้นๆ — ใบเก่าต้องอ่านชุดของตัวเอง ไม่ใช่ชุดที่ใช้อยู่ตอนนี้ */
   const quizOf = useMemo(
-    () => (quizId: string) => resolveQuizSet(quizId, remoteSets, activeQuizId),
+    () => (attempt: QuizAttempt) =>
+      quizForAttempt(attempt, remoteSets, activeQuizId),
     [remoteSets, activeQuizId],
   );
 
@@ -125,6 +126,29 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
 
   const running = attempts.find((a) => a.id === runningId) ?? null;
   const reviewing = attempts.find((a) => a.id === reviewId) ?? null;
+
+  // ตรึงโจทย์ของใบที่กำลังทำไว้ตั้งแต่เปิดจอ — ADMIN กด "บันทึกการแก้ไข"
+  // ชุดที่เผยแพร่แล้วระหว่างที่มีคนสอบ listener ของชุด (โจทย์ใหม่) กับของใบ
+  // (quizSnapshot = โจทย์เดิม) มาถึงไม่พร้อมกัน → ช่วงสั้นๆ ใบยังไม่มี snapshot
+  // แต่ชุดเป็นของใหม่แล้ว จอจะกะพริบไปโจทย์ใหม่แวบหนึ่ง
+  // ตรึงเฉพาะเมื่อแน่ใจว่าได้ชุดจริง (มี snapshot / ชุดจาก Firestore โหลดมาแล้ว)
+  // ไม่งั้นจะไปตรึงชุดที่ฝังมากับโค้ดก่อน Firestore โหลดเสร็จ
+  const pinnedQuiz = useRef(new Map<string, QuizSet>());
+  let runningQuiz: QuizSet | null = null;
+  if (running) {
+    const pinned = pinnedQuiz.current.get(running.id);
+    if (running.quizSnapshot) {
+      runningQuiz = running.quizSnapshot;
+      pinnedQuiz.current.set(running.id, runningQuiz);
+    } else if (pinned) {
+      runningQuiz = pinned;
+    } else {
+      runningQuiz = quizOf(running);
+      if (running.quizId && running.quizId in remoteSets) {
+        pinnedQuiz.current.set(running.id, runningQuiz);
+      }
+    }
+  }
 
   async function handleStart() {
     if (starting) return;
@@ -181,7 +205,7 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
       <QuizRunner
         // ชุดที่ใบนี้เริ่มไว้ ไม่ใช่ชุดปัจจุบัน — ถ้ามีการออกชุดใหม่ระหว่างที่
         // ใครทำค้างอยู่ โจทย์ต้องไม่เปลี่ยนกลางคัน
-        quiz={quizOf(running.quizId)}
+        quiz={runningQuiz ?? quizOf(running)}
         attempt={running}
         onFinished={() => {
           setRunningId(null);
@@ -195,8 +219,11 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
   if (reviewing) {
     return (
       <QuizReview
-        quiz={quizOf(reviewing.quizId)}
-        quizKnown={isKnownQuizId(reviewing.quizId, remoteSets)}
+        quiz={quizOf(reviewing)}
+        quizKnown={
+          !!reviewing.quizSnapshot ||
+          isKnownQuizId(reviewing.quizId, remoteSets)
+        }
         attempt={reviewing}
         gradedBy={myName}
         onBack={() => setReviewId(null)}
@@ -305,7 +332,7 @@ export default function QuizPanel({ employeeDirectory, showToast }: Props) {
           {attempts.map((a) => {
             // ตรวจ/คิด % ด้วยชุดของใบนั้นเอง — ออกชุดใหม่แล้วใบเก่าต้องไม่
             // กลายเป็น "ตรวจไม่ครบ" เพราะจำนวนข้อเปลี่ยน
-            const score = scoreAttempt(a, quizOf(a.quizId));
+            const score = scoreAttempt(a, quizOf(a));
             const cancelled = !!a.cancelledAt;
             const done = !cancelled && !isInProgress(a, Date.now());
             const confirming = confirmDelete === a.id;
