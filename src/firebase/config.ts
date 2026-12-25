@@ -93,6 +93,15 @@ if (useEmulators) {
   connectStorageEmulator(storage, "localhost", 9199);
 }
 
+/** ที่ที่ต้องต่อถึงก่อนแอปจะเปิดได้ — เว็บเราเอง + ตัวเช็ค login ของ Google
+ *  (ใช้เช็คเน็ตตอนค้างหน้าโหลด · `utils/bootRecovery.ts`) */
+export const BOOT_CHECK_URLS = [
+  "/favicon.svg",
+  useEmulators
+    ? "http://localhost:9099/"
+    : "https://identitytoolkit.googleapis.com/",
+];
+
 /* ─── Collection paths (ใช้ที่นี่ที่เดียว) ────────────────────── */
 export const COLLECTIONS = {
   EMPLOYEES: "employees",

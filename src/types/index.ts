@@ -122,6 +122,7 @@ export interface AppData {
   dutyAssignmentsToday: DutyAssignmentsSnapshot | null;
   loading: boolean;
   leavesLoading: boolean;
+  storeCalendarLoading: boolean;
   error: Error | null;
 
   addLeave: (leave: Omit<LeaveEntry, "id">) => Promise<string>;

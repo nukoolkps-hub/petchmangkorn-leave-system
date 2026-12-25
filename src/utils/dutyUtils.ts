@@ -222,8 +222,10 @@ export function getPeriodRangeForIndex(
     end.setDate(end.getDate() + 6);
     return { start: toYMD(start), end: toYMD(end) };
   }
-  start.setMonth(start.getMonth() + safeIdx);
+  // วันที่ 1 ก่อนเลื่อนเดือน — วันเริ่ม 29-31 + setMonth จะล้นข้ามเดือน
+  // (31 ม.ค. + 1 = 3 มี.ค. → ข้าม ก.พ.)
   start.setDate(1);
+  start.setMonth(start.getMonth() + safeIdx);
   const end = new Date(start);
   end.setMonth(end.getMonth() + 1);
   end.setDate(0); // last day of period month

@@ -15,6 +15,11 @@ export { devAuth } from "./auth/devAuth.js";
 export { lineAuth } from "./auth/lineAuth.js";
 // OAuth state token issuer — server-side CSRF defense (pair กับ lineAuth)
 export { prepareLineLogin } from "./auth/prepareLineLogin.js";
+// ถอนสิทธิ์เข้าระบบของพนักงานที่ถูกลบ (ทันที + กวาดเก็บตก 04:30)
+export {
+	revokeDeletedEmployee,
+	sweepOrphanAuthUsersDaily,
+} from "./auth/revokeEmployeeAccess.js";
 export { seedLineConfigFromEnv } from "./auth/seedLineConfigFromEnv.js";
 export { setAdmin } from "./auth/setAdmin.js";
 // สรุปเช้า "ใครหยุดวันนี้" → push เข้ากลุ่ม LINE 07:30 ทุกวัน

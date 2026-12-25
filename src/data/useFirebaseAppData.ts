@@ -20,6 +20,7 @@ import { triggerRecomputeDutyAssignments } from "../firebase/dutyAssignments";
 import {
   deleteEmployee as deleteEmployeeDoc,
   reorderEmployees as reorderEmployeesDocs,
+  revokeDeletedEmployee,
   updateEmployee as updateEmployeeDoc,
   upsertEmployee as upsertEmployeeDoc,
 } from "../firebase/employees";
@@ -181,14 +182,18 @@ export default function useFirebaseAppData({
   const deleteEmployee = useCallback(
     async (id: string) => {
       try {
+        const lineUserId = employeeDirectory.find(
+          (e) => e.id === id,
+        )?.lineUserId;
         await deleteEmployeeDoc(id);
+        if (lineUserId) void revokeDeletedEmployee(lineUserId);
         triggerRecomputeDutyAssignments();
       } catch (err) {
         warn("ลบพนักงานไม่สำเร็จ", err);
         throw err;
       }
     },
-    [warn],
+    [warn, employeeDirectory],
   );
 
   const reorderEmployees = useCallback(
@@ -251,6 +256,7 @@ export default function useFirebaseAppData({
     dutyAssignmentsToday: dutyAssignmentsResult.data,
     loading: employeesResult.loading,
     leavesLoading: leavesResult.loading,
+    storeCalendarLoading: storeCalendarResult.loading,
     error,
     addLeave,
     deleteLeave,

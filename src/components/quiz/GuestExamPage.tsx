@@ -36,9 +36,9 @@ import {
 } from "../../firebase/quizGuest";
 import type { QuizAttempt } from "../../utils/quizAttempt";
 import { normalizeRoundCode } from "../../utils/quizRound";
-import QuizRunner, { type QuizRunnerIO } from "./QuizRunner";
+import QuizRunner, { isDeadTicketError, type QuizRunnerIO } from "./QuizRunner";
 
-type Phase = "loading" | "intro" | "running" | "done";
+type Phase = "loading" | "intro" | "running" | "done" | "resume-failed";
 
 function errText(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -48,6 +48,7 @@ export default function GuestExamPage() {
   const params = useParams<{ code?: string }>();
   const [code, setCode] = useState(() => normalizeRoundCode(params.code ?? ""));
   const [phase, setPhase] = useState<Phase>("loading");
+  const [resumeTry, setResumeTry] = useState(0);
   const [info, setInfo] = useState<GuestRoundInfo | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -66,6 +67,7 @@ export default function GuestExamPage() {
   }, []);
 
   /** ใบที่ทำค้างไว้ในเครื่องนี้ — หยิบกลับมาก่อนเสมอ ไม่เริ่มใบใหม่ทับ */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: resumeTry = ปุ่ม "ลองใหม่" สั่งให้รันซ้ำ
   useEffect(() => {
     const saved = loadGuestTicket();
     if (!saved) {
@@ -90,16 +92,23 @@ export default function GuestExamPage() {
         setSkew(res.serverNow - Date.now());
         setPhase("running");
       })
-      .catch(() => {
-        // ใบเก่าถูกลบ/token ใช้ไม่ได้แล้ว → เริ่มใหม่ได้เลย ไม่ค้างหน้าโหลด
+      .catch((err) => {
         if (!alive) return;
-        clearGuestTicket();
-        setPhase("intro");
+        // ใบเก่าถูกลบ/token ใช้ไม่ได้แล้ว → เริ่มใหม่ได้เลย ไม่ค้างหน้าโหลด
+        if (isDeadTicketError(err)) {
+          clearGuestTicket();
+          setPhase("intro");
+          return;
+        }
+        // เน็ตหลุด/server ช้า → **ห้ามลบบัตรผ่าน** ไม่งั้นใบที่ทำค้างไว้
+        // กลับมาทำต่อไม่ได้อีกเลย (เวลายังเดินอยู่ฝั่ง server) · ให้กดลองใหม่
+        console.error("[GuestExamPage] resume failed:", err);
+        setPhase("resume-failed");
       });
     return () => {
       alive = false;
     };
-  }, []);
+  }, [resumeTry]);
 
   /** เช็ครหัสรอบ + ดึงกติกา (ยังไม่เริ่มจับเวลา) */
   useEffect(() => {
@@ -206,6 +215,33 @@ export default function GuestExamPage() {
         {phase === "loading" && (
           <div className="text-sm text-txt-soft text-center py-10">
             กำลังโหลด…
+          </div>
+        )}
+
+        {phase === "resume-failed" && (
+          <div className="rounded-[12px] border border-bdr bg-white p-4 text-center">
+            <IconAlertTriangle
+              size={36}
+              strokeWidth={2.2}
+              className="text-red mx-auto mb-2"
+            />
+            <div className="text-base font-extrabold text-txt mb-1">
+              เชื่อมต่อไม่สำเร็จ
+            </div>
+            <p className="text-xs text-txt-mid leading-relaxed text-balance mb-3">
+              ข้อสอบที่ทำค้างไว้ยังอยู่ — ตรวจสัญญาณเน็ตแล้วกดลองใหม่ เพื่อทำต่อจากเดิม
+              (เวลาสอบยังเดินอยู่)
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setPhase("loading");
+                setResumeTry((n) => n + 1);
+              }}
+              className="px-4 py-2 rounded-[10px] bg-maroon text-white text-sm font-bold font-[inherit] cursor-pointer border-none"
+            >
+              ลองใหม่
+            </button>
           </div>
         )}
 

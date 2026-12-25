@@ -38,10 +38,23 @@ import {
 const SAVE_DEBOUNCE_MS = 2000;
 /** เหลือน้อยกว่านี้ = นาฬิกาเปลี่ยนเป็นสีแดง (5 นาที) */
 const WARN_MS = 5 * 60_000;
+/** ส่งอัตโนมัติตอนหมดเวลาไม่สำเร็จ (เน็ตหลุด) → ลองใหม่ทุกเท่านี้ */
+const AUTO_SUBMIT_RETRY_MS = 10_000;
 
 /** ราคาบนแถบ — ใส่ comma ให้อ่านเลขหลักหมื่นได้เร็ว ไม่เอาทศนิยม */
 function fmtBaht(n: number): string {
   return Math.round(n || 0).toLocaleString("en-US");
+}
+
+/** บัตรผ่านใช้ไม่ได้แล้วจริง (ใบถูกลบ / token ผิด) — ต่างจากเน็ตหลุดชั่วคราว
+ *  ที่ต้อง**เก็บบัตรผ่านไว้** ให้กดลองใหม่แล้วทำใบเดิมต่อได้ */
+export function isDeadTicketError(err: unknown): boolean {
+  const code = String((err as { code?: unknown } | null)?.code ?? "");
+  return (
+    code === "functions/not-found" ||
+    code === "functions/permission-denied" ||
+    code === "functions/invalid-argument"
+  );
 }
 
 /** ช่องทางเขียนคำตอบของใบสอบใบนี้ — ค่าตั้งต้นคือเขียน Firestore ตรงๆ */
@@ -81,6 +94,9 @@ export default function QuizRunner({
   const [submitting, setSubmitting] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
+  // นับรอบลองส่งอัตโนมัติใหม่ — ปุ่มส่งปิดตอนหมดเวลา ถ้าส่งอัตโนมัติพลาด
+  // ครั้งเดียวแล้วไม่ลองใหม่ ใบสอบจะค้าง "ยังไม่ส่ง" โดยผู้สอบทำอะไรไม่ได้
+  const [autoRetry, setAutoRetry] = useState(0);
 
   // เก็บตัวล่าสุดไว้ให้ timer/auto-submit อ่าน โดยไม่ต้องผูกเป็น dep
   // (ผูกแล้ว effect จะ re-run ทุกตัวอักษรที่พิมพ์ → ตั้ง interval ใหม่รัว)
@@ -126,6 +142,13 @@ export default function QuizRunner({
       } catch (err) {
         submittedRef.current = false;
         setSubmitting(false);
+        // ใบถูกลบ/ยกเลิกไปแล้ว → ลองใหม่กี่ครั้งก็ไม่ผ่าน ตกไปขึ้น toast แทน
+        if (auto && !isDeadTicketError(err)) {
+          // ไม่ขึ้น toast ทุกรอบ — มีแถบบอกบนหน้าอยู่แล้ว
+          console.error("[quiz] auto submit failed:", err);
+          setTimeout(() => setAutoRetry((n) => n + 1), AUTO_SUBMIT_RETRY_MS);
+          return;
+        }
         showToast?.(
           err instanceof Error ? `ส่งไม่สำเร็จ: ${err.message}` : "ส่งไม่สำเร็จ",
         );
@@ -159,9 +182,10 @@ export default function QuizRunner({
   }, [clockSkewMs]);
 
   // หมดเวลา → ส่งเอง (เช็คแยกจาก interval เพื่อให้ยิงครั้งเดียว)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: autoRetry = สัญญาณให้ลองส่งอัตโนมัติอีกรอบ
   useEffect(() => {
     if (expired && !submittedRef.current) void finish(true);
-  }, [expired, finish]);
+  }, [expired, finish, autoRetry]);
 
   // บันทึกคำตอบแบบ debounce
   const queueSave = useCallback(
@@ -265,6 +289,15 @@ export default function QuizRunner({
         </div>
       )}
 
+      {expired && (
+        <div className="mb-3 px-3 py-2.5 rounded-[10px] bg-[#FDECEA] border border-[#C0392B50] text-xs text-red font-semibold flex items-center gap-1.5">
+          <IconAlertTriangle size={14} strokeWidth={2.4} className="shrink-0" />
+          {autoRetry > 0
+            ? "หมดเวลาแล้ว · ส่งยังไม่สำเร็จ กำลังลองใหม่ — ตรวจสัญญาณเน็ต อย่าเพิ่งปิดหน้านี้"
+            : "หมดเวลาแล้ว — กำลังส่งคำตอบให้อัตโนมัติ"}
+        </div>
+      )}
+
       {/* ── ตารางเลขข้อ — กดข้ามไปข้อไหนก็ได้ · ข้อที่ตอบแล้วเป็นสีทอง ── */}
       <div className="mb-3 flex flex-wrap gap-1.5">
         {questions.map((item, i) => {
@@ -304,6 +337,7 @@ export default function QuizRunner({
           onChange={(e) => setAnswer(q.id, e.target.value)}
           placeholder="พิมพ์คำตอบ + แสดงวิธีคิดคำนวณให้ชัดเจน"
           rows={8}
+          disabled={expired}
           className="w-full px-3.5 py-3 rounded-[9px] border border-bdr bg-cream/40 text-base text-txt leading-relaxed font-[inherit] outline-none focus:border-maroon transition-colors resize-y"
         />
       </div>

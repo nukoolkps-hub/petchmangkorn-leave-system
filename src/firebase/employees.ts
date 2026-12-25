@@ -12,7 +12,9 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
-import { COLLECTIONS, db } from "./config";
+import { httpsCallable } from "firebase/functions";
+import { skipUnconfirmedEmpty } from "../utils/confirmedSnapshot";
+import { COLLECTIONS, db, functions } from "./config";
 
 const ref = collection(db, COLLECTIONS.EMPLOYEES);
 
@@ -33,10 +35,11 @@ function sortByDisplayOrder(list) {
 export function subscribeEmployees(onChange, onError) {
   return onSnapshot(
     query(ref, orderBy("name")),
-    (snap) => {
+    { includeMetadataChanges: true },
+    skipUnconfirmedEmpty((snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       onChange(sortByDisplayOrder(list));
-    },
+    }),
     (err) => {
       console.error("[Employees] subscribe error:", err);
       onError?.(err);
@@ -48,10 +51,11 @@ export function subscribeEmployees(onChange, onError) {
 export function subscribeEmployeeByLineUserId(lineUserId, onChange, onError) {
   return onSnapshot(
     query(ref, where("lineUserId", "==", lineUserId), limit(1)),
-    (snap) => {
+    { includeMetadataChanges: true },
+    skipUnconfirmedEmpty((snap) => {
       const list = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       onChange(list);
-    },
+    }),
     (err) => {
       console.error("[Employees] linked employee subscribe error:", err);
       onError?.(err);
@@ -109,4 +113,14 @@ export async function updateEmployee(id, fields) {
 /* ─── Delete ─────────────────────────────────────────────────── */
 export async function deleteEmployee(id) {
   await deleteDoc(doc(ref, id));
+}
+
+/** ถอนสิทธิ์เข้าระบบของพนักงานที่เพิ่งลบ — ไม่งั้นเครื่องที่ login ค้างไว้
+ *  ยังอ่านข้อมูลต่อได้ · พลาดได้ไม่ throw (server กวาดเก็บตกทุกคืน 04:30) */
+export async function revokeDeletedEmployee(lineUserId: string): Promise<void> {
+  try {
+    await httpsCallable(functions, "revokeDeletedEmployee")({ lineUserId });
+  } catch (err) {
+    console.error("[Employees] revoke access failed:", err);
+  }
 }

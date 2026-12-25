@@ -21,7 +21,10 @@ export function subscribeStoreCalendar(
 ) {
   return onSnapshot(
     doc(db, CAL_PATH),
+    { includeMetadataChanges: true },
     (snap) => {
+      // "ไม่มี doc" จากแคช (เน็ตหลุด) ≠ ยังไม่เคยตั้งปฏิทิน — รอ server ยืนยัน
+      if (!snap.exists() && snap.metadata.fromCache) return;
       const data = snap.exists() ? (snap.data() as Partial<StoreCalendar>) : {};
       onChange({
         extraOpenSaturdays: Array.isArray(data.extraOpenSaturdays)
