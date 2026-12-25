@@ -9,6 +9,7 @@
 
 import { CalendarClock as IconCalendarClock, X as IconX } from "lucide-react";
 import { useState } from "react";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import type { Duty, Employee } from "../../types";
 import { toYMD } from "../../utils/dateUtils";
 import { sortByDisplayOrder } from "../../utils/dutyUtils";
@@ -74,6 +75,22 @@ export default function DutyEditModal({
     () => new Set(duty?.candidateEmpIds || []),
   );
   const [saving, setSaving] = useState(false);
+  const current = JSON.stringify([
+    name,
+    kind,
+    period,
+    startMonth,
+    [...memberIds].sort(),
+    rotationStartEmpId,
+    [...noSubstituteIds].sort(),
+    skipSundays,
+    exclusive,
+    [...targetIds].sort(),
+    [...candidateIds].sort(),
+  ]);
+  const [opened] = useState(current);
+  const dirty = current !== opened;
+  useUnsavedChanges(dirty);
 
   const allEmployees = sortByDisplayOrder(employeeDirectory);
   const existingIds = new Set(allEmployees.map((e) => e.id));
@@ -142,7 +159,13 @@ export default function DutyEditModal({
   }
 
   return (
-    <BaseModal onClose={onClose} maxWidthClass="max-w-[480px]">
+    <BaseModal
+      onClose={onClose}
+      // แก้ค้างอยู่ → แตะพื้นหลัง/ESC พลาดต้องไม่ทิ้งของที่แก้
+      closeOnBackdrop={!dirty}
+      closeOnEsc={!dirty}
+      maxWidthClass="max-w-[480px]"
+    >
       <div className="sticky top-0 z-10 bg-cream px-5 py-4 border-b border-bdr flex items-center gap-3">
         <div className="w-10 h-10 rounded-[11px] bg-gold-pale flex items-center justify-center shrink-0">
           <IconCalendarClock

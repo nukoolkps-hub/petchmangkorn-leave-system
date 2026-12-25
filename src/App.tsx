@@ -11,7 +11,12 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import HomeTab from "./components/home/HomeTab";
 import RequestTab from "./components/home/RequestTab";
 import SuccessScreen from "./components/home/SuccessScreen";
-import type { AdminSectionId } from "./components/layout/adminNavConfig";
+import { AdminBottomNav } from "./components/layout/AdminMobileNav";
+import {
+  type AdminSectionId,
+  getAdminGroupForSection,
+  restoreAdminSection,
+} from "./components/layout/adminNavConfig";
 import BottomNav from "./components/layout/BottomNav";
 import DesktopHeader from "./components/layout/DesktopHeader";
 import MobileHeader from "./components/layout/MobileHeader";
@@ -23,11 +28,15 @@ import BootLoadingScreen, {
   isBootSplashVisible,
 } from "./components/shared/BootLoadingScreen";
 import Diamond from "./components/shared/Diamond";
+import UnsavedLeaveModal from "./components/shared/UnsavedLeaveModal";
 import { COLORS } from "./constants";
 import { useAuth } from "./contexts/AuthContext";
 import useAppData from "./data/useAppData";
 import useLeaveForm from "./hooks/useLeaveForm";
 import useProfile from "./hooks/useProfile";
+import { hasUnsaved } from "./utils/unsavedChanges";
+
+const ADMIN_SECTION_KEY = "adminSection";
 
 /* ─── Lazy chunks ─────────────────────────────────────────────────
    AdminPanel ลาก section ทั้ง 8 + ตารางสรุปเงินมาด้วย · ManualModal เป็น
@@ -186,11 +195,29 @@ export default function LeaveApp() {
   });
 
   /* ─── Admin section state (lifted up so the Sidebar can drive it) */
-  const [adminSection, setAdminSection] =
-    useState<AdminSectionId>("calendar-view");
+  // จำไว้ต่อแท็บ — รีเฟรชแล้วอยู่หมวดเดิม · เปิดแอปใหม่เริ่มที่ปฏิทิน
+  const [adminSection, setAdminSection] = useState<AdminSectionId>(() => {
+    try {
+      return restoreAdminSection(sessionStorage.getItem(ADMIN_SECTION_KEY));
+    } catch {
+      return restoreAdminSection(null);
+    }
+  });
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(ADMIN_SECTION_KEY, adminSection);
+    } catch {
+      // storage ถูกปิด → แค่ไม่จำ
+    }
+  }, [adminSection]);
+  // หมวดที่กดจะไป แต่หน้านี้ยังมีของแก้ค้าง → ถามก่อน
+  const [pendingSection, setPendingSection] = useState<AdminSectionId | null>(
+    null,
+  );
   function tryChangeAdminSection(next: AdminSectionId) {
     if (next === adminSection) return;
-    setAdminSection(next);
+    if (hasUnsaved("section")) setPendingSection(next);
+    else setAdminSection(next);
   }
 
   const [showManual, setShowManual] = useState(false);
@@ -282,6 +309,7 @@ export default function LeaveApp() {
         <MobileHeader
           profile={profile}
           isAdmin={isAdmin}
+          adminTitle={getAdminGroupForSection(adminSection).label}
           onEditProfile={() => {
             if (!isAdmin) setShowEditProfile(true);
           }}
@@ -406,7 +434,24 @@ export default function LeaveApp() {
         </div>
 
         {/* ── Bottom nav (mobile only) ── */}
-        <BottomNav navItems={navItems} />
+        {isAdmin ? (
+          <AdminBottomNav
+            section={adminSection}
+            onSectionChange={tryChangeAdminSection}
+          />
+        ) : (
+          <BottomNav navItems={navItems} />
+        )}
+
+        {pendingSection && (
+          <UnsavedLeaveModal
+            onStay={() => setPendingSection(null)}
+            onLeave={() => {
+              setAdminSection(pendingSection);
+              setPendingSection(null);
+            }}
+          />
+        )}
 
         {/* Modals */}
         {!isAdmin && showEditProfile && profile && (

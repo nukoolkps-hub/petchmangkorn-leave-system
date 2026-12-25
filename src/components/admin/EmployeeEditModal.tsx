@@ -97,7 +97,13 @@ export default function EmployeeEditModal({
     }`;
 
   return (
-    <BaseModal onClose={closeModal} maxWidthClass="max-w-[560px]">
+    <BaseModal
+      onClose={closeModal}
+      // แก้ค้างอยู่ → แตะพื้นหลัง/ESC พลาดต้องไม่ทิ้งร่าง (ยังกด X/ยกเลิก ได้)
+      closeOnBackdrop={!hasDraft}
+      closeOnEsc={!hasDraft}
+      maxWidthClass="max-w-[560px]"
+    >
       <div className="sticky top-0 z-10 bg-cream px-5 py-4 border-b border-bdr flex items-center gap-3">
         <AvatarCircle
           avatar={employee.avatar}

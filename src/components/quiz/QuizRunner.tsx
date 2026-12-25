@@ -33,6 +33,7 @@ import {
   type QuizAttempt,
   remainingMs,
 } from "../../utils/quizAttempt";
+import QuizAnswerInput from "./QuizAnswerInput";
 
 /** ถี่แค่ไหนก็ได้ที่ไม่กิน Firestore write — 2 วิหลังหยุดพิมพ์ */
 const SAVE_DEBOUNCE_MS = 2000;
@@ -218,10 +219,13 @@ export default function QuizRunner({
     };
   }, [api]);
 
-  function setAnswer(qid: string, value: string) {
-    const next = { ...answersRef.current, [qid]: value };
-    setAnswers(next);
-    queueSave(next);
+  // ช่องตอบส่งคำตอบ "ทั้งชุด" กลับมา (ข้อหลายช่อง/เลือกตอบ แก้หลาย key พร้อมกัน)
+  // · ต่อจาก `answersRef` ไม่ใช่ state ที่ render รอบก่อน กันพิมพ์เร็วแล้วตกหล่น
+  function updateAnswers(next: Record<string, string>) {
+    const merged = { ...answersRef.current, ...next };
+    answersRef.current = merged;
+    setAnswers(merged);
+    queueSave(merged);
   }
 
   const q = questions[idx];
@@ -332,13 +336,11 @@ export default function QuizRunner({
         <p className="text-xl text-txt leading-relaxed font-semibold mb-3.5">
           {q.text}
         </p>
-        <textarea
-          value={answers[q.id] ?? ""}
-          onChange={(e) => setAnswer(q.id, e.target.value)}
-          placeholder="พิมพ์คำตอบ + แสดงวิธีคิดคำนวณให้ชัดเจน"
-          rows={8}
+        <QuizAnswerInput
+          question={q}
+          answers={answers}
+          onChange={updateAnswers}
           disabled={expired}
-          className="w-full px-3.5 py-3 rounded-[9px] border border-bdr bg-cream/40 text-base text-txt leading-relaxed font-[inherit] outline-none focus:border-maroon transition-colors resize-y"
         />
       </div>
 

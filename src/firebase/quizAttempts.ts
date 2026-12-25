@@ -33,6 +33,10 @@ import {
 } from "firebase/firestore";
 import type { QuizSet } from "../content/quiz/basicExam";
 import type { QuizAttempt, QuizPriceSnapshot } from "../utils/quizAttempt";
+import {
+  MAX_QUIZ_DURATION_MINUTES,
+  parseQuizSnapshot,
+} from "../utils/quizSetEdit";
 import { db } from "./config";
 
 const col = collection(db, "quizAttempts");
@@ -51,6 +55,10 @@ function toAttempt(id: string, data: Record<string, unknown>): QuizAttempt {
     autoSubmitted: data.autoSubmitted === true,
     cancelledAt: (data.cancelledAt as number | null) ?? null,
     priceSnapshot: (data.priceSnapshot as QuizPriceSnapshot | null) ?? null,
+    quizSnapshot: parseQuizSnapshot(
+      String(data.quizId ?? ""),
+      data.quizSnapshot,
+    ),
     grades: (data.grades as Record<string, boolean>) ?? {},
     gradedAt: (data.gradedAt as number | null) ?? null,
     gradedBy: (data.gradedBy as string | null) ?? null,
@@ -122,7 +130,10 @@ export async function startQuizAttempt(
     employeeName,
     startedAt: Date.now(),
     startedAtServer: serverTimestamp(),
-    durationMinutes: quiz.durationMinutes,
+    durationMinutes: Math.min(
+      MAX_QUIZ_DURATION_MINUTES,
+      Math.max(1, Math.round(quiz.durationMinutes)),
+    ),
     answers: {},
     submittedAt: null,
     // ตรึงราคาไว้ตั้งแต่ตรงนี้ — ตรวจย้อนหลังต้องใช้ราคาของ "วันที่สอบ"

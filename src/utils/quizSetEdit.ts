@@ -3,6 +3,7 @@
    ผิดที่ `id` ทีเดียว คำตอบของคนที่สอบไปแล้วไปโผล่ผิดข้อทั้งชุด            */
 
 import type { QuizQuestion, QuizSet } from "../content/quiz/basicExam";
+import { normalizeQuestions, questionProblems } from "./quizQuestion";
 
 /** สถานะของชุด — `published` แล้วแก้ไม่ได้อีก (firestore.rules บังคับ) */
 export type QuizSetStatus = "draft" | "published";
@@ -46,6 +47,8 @@ export interface QuizSetProblem {
   message: string;
 }
 
+/** เพดานเวลาสอบ — ตรงกับ `durationMinutes <= 600` ใน firestore.rules */
+export const MAX_QUIZ_DURATION_MINUTES = 600;
 /** เช็คก่อนเผยแพร่ — เผยแพร่แล้วแก้ไม่ได้อีก ต้องจับให้ครบตรงนี้
  *
  *  คืน array ว่าง = ผ่าน · ไม่ throw เพื่อให้ UI โชว์ได้ทุกข้อพร้อมกัน
@@ -62,10 +65,16 @@ export function validateQuizSet(quiz: {
   if (!quiz.title.trim()) {
     problems.push({ field: "title", message: "ต้องตั้งชื่อชุดข้อสอบ" });
   }
-  if (!Number.isFinite(quiz.durationMinutes) || quiz.durationMinutes < 1) {
+  // จำนวนเต็ม 1-600 นาที — firestore.rules บังคับแบบเดียวกันตอนเริ่มสอบ
+  // (กันใบสอบที่ตั้งเวลาเอง) ชุดที่หลุดช่วงนี้จะกดเริ่มสอบไม่ได้เลย
+  if (
+    !Number.isInteger(quiz.durationMinutes) ||
+    quiz.durationMinutes < 1 ||
+    quiz.durationMinutes > MAX_QUIZ_DURATION_MINUTES
+  ) {
     problems.push({
       field: "durationMinutes",
-      message: "เวลาทำข้อสอบต้องมากกว่า 0 นาที",
+      message: `เวลาทำข้อสอบต้องเป็นจำนวนเต็ม 1-${MAX_QUIZ_DURATION_MINUTES} นาที`,
     });
   }
   if (
@@ -86,6 +95,9 @@ export function validateQuizSet(quiz: {
   for (const q of all) {
     if (!q.text.trim()) {
       problems.push({ field: q.id, message: `ข้อ ${q.id} ยังไม่มีโจทย์` });
+    }
+    for (const message of questionProblems(q)) {
+      problems.push({ field: q.id, message });
     }
   }
 
@@ -116,9 +128,17 @@ export function duplicateAsDraft(
     durationMinutes: source.durationMinutes,
     passPercent: source.passPercent,
     rules: [...source.rules],
-    main: source.main.map((q) => ({ ...q })),
-    general: source.general.map((q) => ({ ...q })),
+    main: source.main.map(copyQuestion),
+    general: source.general.map(copyQuestion),
   };
+}
+
+/** สำเนาลึกของข้อ — ตัวเลือก/ช่องตอบเป็น array ต้องไม่แชร์กับชุดต้นทาง */
+function copyQuestion(q: QuizQuestion): QuizQuestion {
+  const out: QuizQuestion = { ...q };
+  if (q.choices) out.choices = [...q.choices];
+  if (q.fields) out.fields = q.fields.map((f) => ({ ...f }));
+  return out;
 }
 
 /** ตัดส่วนต่อท้ายที่ระบบเคยเติมออก เหลือ "ชื่อฐาน"
@@ -212,11 +232,20 @@ export function quizSetDeletion(
   quizId: string,
   activeQuizId: string,
   attemptCount: number,
+  /** `quizId` ของรอบสอบ QR ที่ยังเปิดอยู่ (ว่าง = ไม่มีรอบเปิด) — รอบตรึงชุด
+   *  ไว้ตอนเปิด ลบชุดไปแล้วคนที่สแกนทีหลังเจอ "ไม่พบชุดข้อสอบ" */
+  openRoundQuizId = "",
 ): QuizSetDeletion {
   if (activeQuizId && quizId === activeQuizId) {
     return {
       canDelete: false,
       reason: "ชุดนี้ใช้สอบอยู่ — เปลี่ยนไปใช้ชุดอื่นก่อนถึงจะลบได้",
+    };
+  }
+  if (openRoundQuizId && quizId === openRoundQuizId) {
+    return {
+      canDelete: false,
+      reason: "รอบสอบ QR ที่เปิดอยู่ใช้ชุดนี้ — ปิดรอบสอบก่อนถึงจะลบได้",
     };
   }
   if (attemptCount > 0) {
@@ -237,4 +266,63 @@ const MAX_TITLE_CHARS = 80;
  *  (`nextQuizTitle`) — "ชุด  A" กับ "ชุด A" ต้องนับเป็นชื่อฐานเดียวกัน      */
 export function sanitizeQuizTitle(raw: string): string {
   return raw.trim().replace(/\s+/g, " ").slice(0, MAX_TITLE_CHARS);
+}
+
+/** โจทย์ที่ตรึงไว้ในใบสอบ (`attempt.quizSnapshot`) → QuizSet · ไม่มี/เสีย = null
+ *  (ใบนั้นจะอ่านจากทะเบียนชุดตามปกติ) */
+export function parseQuizSnapshot(
+  quizId: string,
+  raw: unknown,
+): QuizSet | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const r = raw as Record<string, unknown>;
+  const main = normalizeQuestions(r.main);
+  if (main.length === 0) return null;
+  return {
+    id: quizId,
+    title: String(r.title ?? ""),
+    durationMinutes: Number(r.durationMinutes ?? 0),
+    passPercent: Number(r.passPercent ?? 0),
+    rules: Array.isArray(r.rules) ? r.rules.map(String) : [],
+    main,
+    general: normalizeQuestions(r.general),
+  };
+}
+
+/** เนื้อหาที่ ADMIN แก้ได้ในหน้าแก้ชุด — ใช้เทียบว่ามีของที่ยังไม่บันทึกไหม */
+export type QuizEditableContent = Pick<
+  QuizSet,
+  "title" | "durationMinutes" | "passPercent" | "rules" | "main" | "general"
+>;
+
+/** stringify แบบเรียง key — doc จาก Firestore ไม่รับประกันลำดับ key เท่ากับ
+ *  ร่างที่ก๊อปมา · ค่า `undefined` ถูกข้ามเหมือน JSON ปกติ (field ที่ลบทิ้ง
+ *  กับ field ที่ไม่เคยมี = เท่ากัน) */
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+/** ร่างต่างจากชุดที่บันทึกไว้ไหม — true = มีของที่ยังไม่บันทึก (สลับหน้าแล้ว
+ *  ร่างหายทั้งก้อน ต้องเตือนก่อน) · ไม่มีชุดให้เทียบ → ถือว่าไม่ต่าง */
+export function quizDraftDiffers(
+  draft: QuizEditableContent,
+  saved: QuizEditableContent | null | undefined,
+): boolean {
+  if (!saved) return false;
+  const pick = (q: QuizEditableContent) => ({
+    title: q.title,
+    durationMinutes: q.durationMinutes,
+    passPercent: q.passPercent,
+    rules: q.rules,
+    main: q.main,
+    general: q.general,
+  });
+  return stableJson(pick(draft)) !== stableJson(pick(saved));
 }

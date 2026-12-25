@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { BUSINESS_RULES } from "../../constants";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import type { Employee, LeaveEntry, StoreCalendar } from "../../types";
 import {
   currentYearMonth,
@@ -113,6 +114,7 @@ export default function StoreCalendarPanel({
   const [wdStart, setWdStart] = useState("");
   const [wdEnd, setWdEnd] = useState("");
   const [sunPick, setSunPick] = useState("");
+  useUnsavedChanges(!!adding && !!(satPick || wdStart || wdEnd || sunPick));
   const [busy, setBusy] = useState(false);
   // selected month (YYYY-MM) — filter list ทั้ง sat/wd ตามเดือนนี้
   // default = current month · auto-jump เมื่อ admin เพิ่มวันในเดือนอื่น

@@ -14,9 +14,10 @@
    ไฟล์ `basicExam.ts` เหลือหน้าที่เป็น **ชุดตั้งต้นที่ seed ลง Firestore
    ครั้งแรก + fallback ถาวร** ถ้า Firestore ว่าง/ต่อไม่ได้
 
-   ร่าง → เผยแพร่: ชุด `draft` แก้ได้อิสระ · กดเผยแพร่แล้ว **ล็อกถาวร**
-   (`firestore.rules` ไม่ให้ update ชุดที่ published) จะแก้ต้องทำสำเนาเป็น
-   ชุดใหม่ · ใบที่สอบไปแล้วจึงอ่านโจทย์/เกณฑ์ของตัวเองได้ตลอดไป              */
+   ร่าง → เผยแพร่: ชุด `draft` แก้ได้อิสระ · ชุดที่เผยแพร่แล้วแก้ได้ผ่าน
+   callable `updatePublishedQuizSet` เท่านั้น (client update ตรงไม่ได้) ซึ่ง
+   ตรึงโจทย์เดิมลงใบสอบที่อ้างถึงทุกใบก่อน (`attempt.quizSnapshot`) · ใบที่
+   สอบไปแล้วจึงอ่านโจทย์/เกณฑ์ของตัวเองได้ตลอดไป ผ่าน `quizForAttempt`      */
 
 import type { QuizSet } from "./basicExam";
 import { BASIC_EXAM } from "./basicExam";
@@ -74,4 +75,21 @@ export function resolveActiveQuiz(
 ): QuizSet {
   const all = mergeQuizSets(remote);
   return (activeQuizId && all[activeQuizId]) || BUILT_IN_QUIZ;
+}
+
+/** ชุดที่ใช้ตรวจ/ทำ "ใบนี้" — **โจทย์ที่ตรึงไว้ในใบมาก่อนเสมอ**
+ *
+ *  ชุดที่เผยแพร่แล้วแก้ได้ (`updatePublishedQuizSet`) โดยตรึงโจทย์เดิมลงใบ
+ *  ที่อ้างถึงทุกใบก่อน → ใบเก่าต้องอ่าน `quizSnapshot` ไม่งั้นจะเห็นโจทย์/เกณฑ์
+ *  ที่แก้ทีหลัง (ผลสอบเปลี่ยนย้อนหลัง) · ไม่มี snapshot = ชุดยังไม่เคยถูกแก้
+ *  หลังใบนี้เริ่ม → อ่านจากทะเบียนชุดตามปกติ */
+export function quizForAttempt(
+  attempt: { quizId: string; quizSnapshot?: QuizSet | null },
+  remote?: Record<string, QuizSet> | null,
+  activeQuizId?: string | null,
+): QuizSet {
+  if (attempt.quizSnapshot) {
+    return { ...attempt.quizSnapshot, id: attempt.quizId };
+  }
+  return resolveQuizSet(attempt.quizId, remote, activeQuizId);
 }

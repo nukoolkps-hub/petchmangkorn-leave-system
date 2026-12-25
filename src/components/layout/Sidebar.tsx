@@ -244,7 +244,7 @@ export default function Sidebar({
           ออกจากระบบ
         </button>
         <div className="text-xs text-white/25 text-center">
-          Haangpetchthongmukda Co., Ltd
+          Haangthongpetchmangkorn Co., Ltd
         </div>
       </div>
     </div>

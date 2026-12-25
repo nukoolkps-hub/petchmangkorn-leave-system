@@ -13,6 +13,9 @@
  * 1. ไม่ใช่ชุดที่ตั้งเป็น "ใช้สอบอยู่" (`/config/quizActive`)
  * 2. ไม่มี `quizAttempts` ใบไหนอ้างถึง — แม้แต่ใบที่ยกเลิกไปแล้วก็นับ
  *    (ประวัติต้องอ่านโจทย์ของชุดนั้นได้)
+ * 3. ไม่ใช่ชุดของรอบสอบ QR ที่ยังเปิดอยู่ (`/config/quizRound` ตรึง `quizId`
+ *    ไว้ตอนเปิด — สลับชุดที่ใช้สอบแล้วชุดเดิมไม่ใช่ "active" แต่รอบยังชี้มา ·
+ *    ลบไปแล้วคนที่สแกนทีหลังเจอ "ไม่พบชุดข้อสอบ" ทั้งที่รอบยังเปิด)
  */
 
 import { HttpsError, onCall } from "firebase-functions/v2/https";
@@ -42,6 +45,18 @@ export const deleteQuizSet = onCall(
 			throw new HttpsError(
 				"failed-precondition",
 				"ชุดนี้กำลังใช้สอบอยู่ — เปลี่ยนไปใช้ชุดอื่นก่อนถึงจะลบได้",
+			);
+		}
+
+		const round = (await db.doc("config/quizRound").get()).data() ?? {};
+		if (
+			String(round.quizId ?? "") === quizId &&
+			!round.closedAt &&
+			Number(round.closesAt ?? 0) > Date.now()
+		) {
+			throw new HttpsError(
+				"failed-precondition",
+				"รอบสอบ QR ที่เปิดอยู่ใช้ชุดนี้ — ปิดรอบสอบก่อนถึงจะลบได้",
 			);
 		}
 

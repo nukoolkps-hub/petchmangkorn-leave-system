@@ -41,6 +41,10 @@ export interface QuizAttempt {
    *  ทั้งกระดาน โดยไม่มี error อะไรให้เห็น · ว่าง = ชุดเก่าก่อนมี field นี้ */
   priceSnapshot?: QuizPriceSnapshot | null;
 
+  /** โจทย์/เกณฑ์ที่ตรึงไว้ในใบนี้ — มีเมื่อ ADMIN แก้ชุดที่เผยแพร่แล้วหลังใบนี้
+   *  เริ่ม (`updatePublishedQuizSet`) · มี = ต้องใช้ตัวนี้ ไม่ใช่ชุดปัจจุบัน */
+  quizSnapshot?: QuizSet | null;
+
   /* ── ADMIN ตรวจทีหลัง (อัตนัยล้วน ระบบตรวจเองไม่ได้) ── */
   /** questionId → ผ่าน/ไม่ผ่าน · เฉพาะข้อหลัก · ข้อที่ยังไม่ตรวจไม่มี key */
   grades?: Record<string, boolean>;

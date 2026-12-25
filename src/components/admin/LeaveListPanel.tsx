@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { COLORS, LEAVE_TYPES, TODAY } from "../../constants";
+import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import type { Employee, LeaveEntry, LeaveKind } from "../../types";
 import {
   countWorkdays,
@@ -90,6 +91,9 @@ export default function LeaveListPanel({
   const [addStart, setAddStart] = useState("");
   const [addEnd, setAddEnd] = useState("");
   const [addReason, setAddReason] = useState("");
+  useUnsavedChanges(
+    addOpen && !!(addEmpId || addStart || addEnd || addReason.trim()),
+  );
   const [saving, setSaving] = useState(false);
 
   function resetForm() {

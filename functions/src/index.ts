@@ -52,3 +52,4 @@ export {
 	quizGuestJoin,
 	quizGuestSync,
 } from "./quiz/guestExam.js";
+export { updatePublishedQuizSet } from "./quiz/updatePublishedQuizSet.js";

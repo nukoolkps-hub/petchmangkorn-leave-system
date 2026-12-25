@@ -14,8 +14,8 @@
 		"check": "biome check --write ."
 	},
 	"dependencies": {
-		"firebase-admin": "^13.0.0",
-		"firebase-functions": "^7.0.0",
+		"firebase-admin": "^14.7.0",
+		"firebase-functions": "^7.4.1",
 		"ts-pattern": "^5.9.0"
 	},
 	"devDependencies": {
