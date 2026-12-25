@@ -22,6 +22,10 @@ import {
   periodKeyForDate,
   periodKeysForLeaves,
 } from "../../utils/payrollPeriod";
+import {
+  isSnapshotLocked,
+  type PeriodSnapshots,
+} from "../../utils/periodSettlement";
 import AvatarCircle from "../shared/AvatarCircle";
 import DeductionSummary from "../shared/DeductionSummary";
 import MonthChevronNav from "../shared/MonthChevronNav";
@@ -80,6 +84,8 @@ interface LeaveSummaryPanelProps {
   storeCalendar: StoreCalendar;
   /** วันตัดรอบของรอบที่ปิดไปแล้ว — กำหนดว่าแต่ละรอบกินวันไหนถึงวันไหน */
   periodCutoffs: PeriodCutoffs;
+  /** ยอดที่ล็อกไว้ของรอบที่ปิดแล้ว */
+  periodSnapshots: PeriodSnapshots;
   /** รอบที่ดู (YYYY-MM) — controlled โดย AdminPanel · share กับ section
    *  อื่น (LeaveListPanel · PeriodSettlementPanel) */
   selectedMonth: string;
@@ -92,6 +98,7 @@ export default function LeaveSummaryPanel({
   employeeDirectory,
   storeCalendar,
   periodCutoffs,
+  periodSnapshots,
   selectedMonth,
   onSelectMonth,
 }: LeaveSummaryPanelProps) {
@@ -122,6 +129,8 @@ export default function LeaveSummaryPanel({
     () => getPeriodRange(effectiveMonth, periodCutoffs),
     [effectiveMonth, periodCutoffs],
   );
+  const snapshot = periodSnapshots[effectiveMonth];
+  const lockedRows = isSnapshotLocked(snapshot) ? snapshot.rows : null;
   const periodIsPlainMonth = isCalendarMonth(effectiveMonth, period);
 
   /* ปีที่ดูในสรุปรายปี — ใช้เป็น period เต็มปี เพื่อ clamp ใบลาคร่อมปี */
@@ -192,11 +201,10 @@ export default function LeaveSummaryPanel({
               );
               // ยอดหักของคนนี้ในรอบนี้ — clamp ด้วย period เพื่อให้ใบลา
               // คร่อมรอบคิดเฉพาะวันของรอบที่กำลังดู
-              const deduction = getLeaveDeduction(
-                monthLeaves,
-                storeCalendar,
-                period,
-              );
+              // รอบที่ล็อกแล้วใช้ยอดที่ล็อกไว้ ให้ตรงกับหน้าสรุปรอบจ่าย
+              const deduction =
+                lockedRows?.find((r) => r.id === empId)?.deduction ??
+                getLeaveDeduction(monthLeaves, storeCalendar, period);
               // แดงเมื่อมียอดหักจริง (ลาในโควต้ายังไม่ถูกหัก จึงไม่แดง)
               const hasDeduction = deduction.total > 0;
               return (
@@ -283,7 +291,14 @@ export default function LeaveSummaryPanel({
                               ? ` - ${fmtDateWithWeekday(lv.end)}`
                               : ""}{" "}
                             <span className="text-txt-soft">
-                              ({lv.days} วัน)
+                              (
+                              {typeDaysInPeriod(
+                                [lv],
+                                lv.type,
+                                storeCalendar,
+                                period,
+                              )}{" "}
+                              วัน{periodIsPlainMonth ? "ในเดือนนี้" : "ในรอบนี้"})
                             </span>
                           </div>
                         ))}

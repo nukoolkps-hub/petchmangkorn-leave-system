@@ -20,9 +20,16 @@ import {
   MAX_LEAVE_BONUS,
 } from "../../constants";
 import type { LeaveEntry, StoreCalendar } from "../../types";
-import { addDaysYmd, fmtDate, isFuture, todayYmd } from "../../utils/dateUtils";
+import {
+  addDaysYmd,
+  countWorkdays,
+  fmtDate,
+  isFuture,
+  todayYmd,
+} from "../../utils/dateUtils";
 import {
   getCountedLeaveDays,
+  getLeaveDeduction,
   getRequestImpact,
   leaveOverlapsMonth,
 } from "../../utils/leaveUtils";
@@ -31,7 +38,6 @@ import {
   type PeriodCutoffs,
   periodKeyForDate,
 } from "../../utils/payrollPeriod";
-import { isStoreClosed, isSunday } from "../../utils/storeCalendar";
 import ConfirmModal from "../modals/ConfirmModal";
 import SubmitLeaveConfirmModal from "../modals/SubmitLeaveConfirmModal";
 import CalendarPicker from "../shared/CalendarPicker";
@@ -42,21 +48,6 @@ import LeaveTypeCard from "./LeaveTypeCard";
 
 /** ลาป่วยล่วงหน้าได้สูงสุด 2 อาทิตย์ */
 const SICK_LEAVE_MAX_AHEAD_DAYS = 14;
-
-/** ใบลานี้คร่อมวันอาทิตย์ที่ "ร้านเปิด" ไหม — อาทิตย์เปิดถูกหักทันที
- *  (อาทิตย์ปิดพิเศษใน extraClosedSundays ไม่นับ เพราะร้านปิด ลาไม่กระทบ) */
-function hasDeductibleSunday(
-  start: string,
-  end: string,
-  calendar?: StoreCalendar | null,
-): boolean {
-  let d = start;
-  while (d <= end) {
-    if (isSunday(d) && !isStoreClosed(d, calendar)) return true;
-    d = addDaysYmd(d, 1);
-  }
-  return false;
-}
 
 interface RequestTabProps {
   profile: any;
@@ -69,14 +60,11 @@ interface RequestTabProps {
   histDetail: string | number | null;
   setHistDetail: (id: string | number | null) => void;
   myLeaves: LeaveEntry[];
-  balance: Record<string, number>;
-  used: Record<string, number>;
   days: number;
-  remain: number | null;
   overLimit: boolean;
   /** validate form + show inline errors · return true ถ้าพร้อมยื่น */
   onValidate: () => boolean;
-  onSubmit: () => void;
+  onSubmit: () => void | Promise<void>;
   /** ล้างฟอร์ม (type + วันที่ + errors) — ใช้ตอนกด "ยกเลิก" ก่อนยื่น */
   onResetForm: () => void;
   onDelete: (id: string | number) => void;
@@ -93,10 +81,7 @@ export default function RequestTab({
   histDetail,
   setHistDetail,
   myLeaves,
-  balance,
-  used,
   days,
-  remain,
   overLimit,
   onValidate,
   onSubmit,
@@ -126,8 +111,7 @@ export default function RequestTab({
   }
 
   /* ─── ประวัติการลา — แยกดูเป็นรายเดือน ────────────────────────── */
-  // todayYmd() เรียกตอน render เพื่อไม่ stale ข้าม midnight (constants.TODAY
-  // คงค่าตอน module import) · sickMaxDate cap ปฏิทินลาป่วยที่ +14 วัน
+  // todayYmd() เรียกตอน render เพื่อไม่ stale ข้าม midnight · sickMaxDate cap ปฏิทินลาป่วยที่ +14 วัน
   const todayStr = todayYmd();
   const currentMonth = todayStr.slice(0, 7);
   /* รอบที่วันนี้ตกอยู่ — ใช้คิดยอดหัก/โบนัสให้ตรงกับที่ admin จ่ายจริง */
@@ -139,7 +123,10 @@ export default function RequestTab({
   // ช่วงเดือนที่เลื่อนดูได้ (ต่อเนื่อง · ใหม่→เก่า) — ครอบทั้งเดือนปัจจุบัน
   // และทุกเดือนที่มีใบลา (รวมใบลาล่วงหน้าในอนาคต)
   const navMonths = useMemo(() => {
-    const all = [currentMonth, ...myLeaves.map((lv) => lv.start.slice(0, 7))];
+    const all = [
+      currentMonth,
+      ...myLeaves.flatMap((lv) => [lv.start.slice(0, 7), lv.end.slice(0, 7)]),
+    ];
     const maxYm = all.reduce((a, b) => (b > a ? b : a), all[0]);
     const minYm = all.reduce((a, b) => (b < a ? b : a), all[0]);
     const out: string[] = [];
@@ -321,8 +308,6 @@ export default function RequestTab({
                   };
                 })
               }
-              balance={balance[lt.id] || 15}
-              used={used[lt.id] || 0}
             />
           ))}
         </div>
@@ -390,7 +375,7 @@ export default function RequestTab({
             {overLimit ? (
               <span className="inline-flex items-center gap-1">
                 <IconAlertTriangle size={12} strokeWidth={2.4} />
-                เกินสิทธิ์! คงเหลือ {remain} วัน
+                ลาได้ไม่เกิน {BUSINESS_RULES.MAX_LEAVE_DAYS_PER_REQUEST} วันต่อใบ
               </span>
             ) : (
               "(ไม่รวมวันที่ร้านปิด)"
@@ -472,6 +457,7 @@ export default function RequestTab({
             <div className="flex flex-col gap-2.5">
               {monthLeaves.map((h) => {
                 const lt = LEAVE_TYPES.find((t) => t.id === h.type);
+                const { sundayAmount } = getLeaveDeduction([h], storeCalendar);
                 return (
                   <div
                     key={h.id}
@@ -498,17 +484,17 @@ export default function RequestTab({
                             ADMIN
                           </span>
                         )}
-                        {hasDeductibleSunday(h.start, h.end, storeCalendar) && (
+                        {sundayAmount > 0 && (
                           <span className="text-xs font-extrabold tracking-wide px-1.5 py-1 rounded-[10px] bg-amber-lt text-amber border border-amber/40 inline-flex items-center gap-0.5">
                             <IconSun size={10} strokeWidth={2.6} />
-                            อาทิตย์ −{BUSINESS_RULES.SUNDAY_LEAVE_DEDUCTION}
+                            อาทิตย์ −{sundayAmount.toLocaleString("th-TH")}
                           </span>
                         )}
                       </div>
                       <div className="text-sm text-txt-mid">
                         {fmtDate(h.start)}
                         {h.start !== h.end ? ` – ${fmtDate(h.end)}` : ""} (
-                        {h.days} วันทำการ)
+                        {countWorkdays(h.start, h.end, storeCalendar)} วันทำการ)
                       </div>
                       {histDetail === h.id && (
                         <div className="text-sm text-txt-soft mt-1.5 pt-1.5 border-t border-dashed border-bdr flex items-center gap-1.5">
@@ -550,6 +536,7 @@ export default function RequestTab({
 
       <ConfirmModal
         leave={confirmLeave}
+        storeCalendar={storeCalendar}
         onConfirm={() => {
           if (confirmLeave) onDelete(confirmLeave.id);
           setConfirmLeave(null);

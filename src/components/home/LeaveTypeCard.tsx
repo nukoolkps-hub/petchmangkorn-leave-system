@@ -4,15 +4,8 @@ import { Check as IconCheck } from "lucide-react";
    พื้นหลัง = lt.colorLt (สีอ่อนของแต่ละประเภท จาก LEAVE_TYPES) เสมอ
    ตัวอักษร = lt.color (สีเข้มของประเภท) เสมอ
    ตอนเลือก: เพิ่ม border 2px + checkmark มุมขวาบน + shadow                */
-export default function LeaveTypeCard({
-  lt,
-  selected,
-  onClick,
-  balance,
-  used,
-}) {
+export default function LeaveTypeCard({ lt, selected, onClick }) {
   const sel = selected === lt.id;
-  const _left = balance - used;
   return (
     <button
       type="button"

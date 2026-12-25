@@ -10,13 +10,17 @@ import {
   COLORS as colors,
   LEAVE_TYPES,
   THAI_MONTH_SHORT_NAMES,
-  TODAY,
   THAI_MONTH_NAMES as thaiMonthNames,
   THAI_SHORT_WEEKDAY_NAMES as thaiShortDayNames,
 } from "../../constants";
 import { useClickOutside } from "../../hooks/useClickOutside";
 import type { Employee, LeaveEntry, StoreCalendar } from "../../types";
-import { dateRange, toYMD as toDateKey } from "../../utils/dateUtils";
+import {
+  countWorkdays,
+  dateRange,
+  toYMD as toDateKey,
+  todayYmd,
+} from "../../utils/dateUtils";
 import { isStoreClosed } from "../../utils/storeCalendar";
 import AvatarCircle from "../shared/AvatarCircle";
 import {
@@ -57,7 +61,7 @@ export default function TeamCalendar({
   const now = new Date();
   const [visibleYear, setVisibleYear] = useState(now.getFullYear());
   const [visibleMonth, setVisibleMonth] = useState(now.getMonth());
-  const [selectedDate, setSelectedDate] = useState<string>(TODAY);
+  const [selectedDate, setSelectedDate] = useState<string>(() => todayYmd());
   // popover เลือกเดือน/ปีเมื่อแตะ label
   const [pickerOpen, setPickerOpen] = useState(false);
   // ปีที่กำลังโชว์ใน popover · sync กับ visibleYear ตอนเปิด
@@ -238,7 +242,7 @@ export default function TeamCalendar({
             const dateKey = toDateKey(date);
             const dayOfWeek = date.getDay();
             const isWeekend = dayOfWeek === 6;
-            const isToday = dateKey === TODAY;
+            const isToday = dateKey === todayYmd();
             const isSelectedDate = dateKey === selectedDate;
             const leaveEntriesForDate = leavesByDate[dateKey] || [];
             const hasLeaveEntries = leaveEntriesForDate.length > 0;
@@ -491,7 +495,13 @@ export default function TeamCalendar({
                           style={{ color: leaveType.color }}
                         />
                       )}
-                      {leaveType?.label} · {leaveEntry.days} วันทำการ
+                      {leaveType?.label} ·{" "}
+                      {countWorkdays(
+                        leaveEntry.start,
+                        leaveEntry.end,
+                        storeCalendar,
+                      )}{" "}
+                      วันทำการ
                     </div>
                   </div>
                 </div>

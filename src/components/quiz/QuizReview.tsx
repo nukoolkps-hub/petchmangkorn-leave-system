@@ -18,6 +18,7 @@ import type { QuizSet } from "../../content/quiz/basicExam";
 import { gradeQuizAttempt } from "../../firebase/quizAttempts";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import { fmtThaiDateTime } from "../../utils/dateUtils";
+import { fmtSilver } from "../../utils/format";
 import { type QuizAttempt, scoreAttempt } from "../../utils/quizAttempt";
 import { choiceAnswerText, questionKind } from "../../utils/quizQuestion";
 import UnsavedLeaveModal from "../shared/UnsavedLeaveModal";
@@ -155,6 +156,12 @@ export default function QuizReview({
                 ).toLocaleString("en-US")}
               </span>
             </span>
+            {attempt.priceSnapshot.silverSellPerGram > 0 && (
+              <span className="font-semibold text-txt-mid tabular-nums">
+                เงิน ขาย {fmtSilver(attempt.priceSnapshot.silverSellPerGram)} /
+                รับซื้อ {fmtSilver(attempt.priceSnapshot.silverBuyPerGram)} ต่อกรัม
+              </span>
+            )}
           </div>
         )}
 

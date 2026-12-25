@@ -9,15 +9,17 @@ import {
   X as IconX,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { COLORS, LEAVE_TYPES, TODAY } from "../../constants";
+import { COLORS, LEAVE_TYPES } from "../../constants";
 import { useUnsavedChanges } from "../../hooks/useUnsavedChanges";
 import type { Employee, LeaveEntry, LeaveKind } from "../../types";
 import {
   countWorkdays,
   fmtDateWithWeekday,
   isFuture,
+  todayYmd,
 } from "../../utils/dateUtils";
 import { leaveOverlapsMonth } from "../../utils/leaveUtils";
+import { getLeaveRangeError } from "../../utils/leaveValidation";
 import {
   getPeriodRange,
   type PeriodCutoffs,
@@ -63,6 +65,7 @@ export default function LeaveListPanel({
   onSelectMonth,
   showToast,
 }: LeaveListPanelProps) {
+  const today = todayYmd();
   const [confirmLeave, setConfirmLeave] = useState<any>(null);
 
   // navMonths = รอบที่กำลังดู ∪ รอบของวันนี้ ∪ รอบที่มีใบลา · เรียงใหม่→เก่า
@@ -71,9 +74,9 @@ export default function LeaveListPanel({
     () =>
       periodKeysForLeaves(allLeaves, periodCutoffs, [
         selectedMonth,
-        periodKeyForDate(TODAY, periodCutoffs),
+        periodKeyForDate(today, periodCutoffs),
       ]),
-    [allLeaves, periodCutoffs, selectedMonth],
+    [allLeaves, periodCutoffs, selectedMonth, today],
   );
   const effectiveMonth = selectedMonth;
   const period = useMemo(
@@ -106,8 +109,20 @@ export default function LeaveListPanel({
 
   const previewDays =
     addStart && addEnd ? countWorkdays(addStart, addEnd, storeCalendar) : 0;
+  // กฎเดียวกับฟอร์มพนักงาน — ใบทับวันทำให้ยอดแยกประเภทไม่ลงกับยอดรวม
+  const rangeError = getLeaveRangeError(
+    addStart,
+    addEnd,
+    addEmpId ? allLeaves.filter((lv) => lv.employeeId === addEmpId) : [],
+    storeCalendar,
+  );
   const canSubmit =
-    !!addEmpId && !!addStart && !!addEnd && addStart <= addEnd && !saving;
+    !rangeError &&
+    !!addEmpId &&
+    !!addStart &&
+    !!addEnd &&
+    addStart <= addEnd &&
+    !saving;
 
   async function handleAdd() {
     if (!canSubmit) return;
@@ -126,7 +141,7 @@ export default function LeaveListPanel({
         end: addEnd,
         days: previewDays,
         reason: addReason.trim(),
-        submitted: TODAY,
+        submitted: todayYmd(),
         createdAt: Date.now(),
         createdByAdmin: true,
       });
@@ -280,6 +295,11 @@ export default function LeaveListPanel({
                   </span>
                 </div>
               )}
+              {rangeError && (
+                <div className="text-xs text-red font-semibold px-1">
+                  {rangeError}
+                </div>
+              )}
               <div className="flex gap-2 mt-1">
                 <button
                   type="button"
@@ -373,7 +393,7 @@ export default function LeaveListPanel({
                     {lt?.label}
                   </span>
                   <span className="text-sm text-txt-soft">
-                    · {lv.days} วันทำการ
+                    · {countWorkdays(lv.start, lv.end, storeCalendar)} วันทำการ
                   </span>
                 </div>
                 <div className="text-sm text-txt-mid">
@@ -396,6 +416,7 @@ export default function LeaveListPanel({
       </div>
       <ConfirmModal
         leave={confirmLeave}
+        storeCalendar={storeCalendar}
         onConfirm={() => {
           onDelete(confirmLeave.id);
           setConfirmLeave(null);

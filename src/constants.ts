@@ -117,11 +117,6 @@ export const EMOJI_LIST = [
   "🔥",
 ];
 
-export const TODAY = (() => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-})();
-
 /* ─── Business rules (คอนฟิกของบริษัท) ─────────────────────────────
    ค่าเหล่านี้คือ "สูตร/กฎของบริษัท" — แก้ที่นี่ที่เดียวจะปรับทุกที่
    อนาคต: ย้ายไปเป็น settings ใน admin panel ให้แก้ผ่าน UI ได้     */

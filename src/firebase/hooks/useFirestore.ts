@@ -22,6 +22,8 @@ import { EMPTY_STORE_CALENDAR, subscribeStoreCalendar } from "../storeCalendar";
 interface SubscriptionResult<T> {
   data: T;
   loading: boolean;
+  /** ได้ข้อมูลจริงแล้ว — error ทำให้ `loading` เป็น false เหมือนกัน แต่ตัวนี้ไม่ */
+  ready: boolean;
   error: Error | null;
 }
 
@@ -38,6 +40,7 @@ function useScopedSubscription<T>(
 ): SubscriptionResult<T> {
   const [data, setData] = useState<T>(defaultValue);
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
@@ -51,6 +54,7 @@ function useScopedSubscription<T>(
       setData(defaultValue);
     }
     setError(null);
+    setReady(false);
     if (!subscribeFn) {
       setLoading(false);
       return;
@@ -60,6 +64,7 @@ function useScopedSubscription<T>(
     const unsub = subscribeFn(
       (newData) => {
         setData(newData);
+        setReady(true);
         setLoading(false);
         setError(null);
       },
@@ -70,6 +75,7 @@ function useScopedSubscription<T>(
         );
         // ทุกกรณี error → ล้างข้อมูลเป็นค่าเริ่มต้น ไม่ค้างข้อมูล scope เก่า
         setData(defaultValue);
+        setReady(false);
         if (
           err.message?.includes("permission") ||
           err.message?.includes("allow")
@@ -85,7 +91,7 @@ function useScopedSubscription<T>(
     // biome-ignore lint/correctness/useExhaustiveDependencies: this generic hook accepts the caller's scoped dependency list.
   }, deps);
 
-  return { data, loading, error };
+  return { data, loading, ready, error };
 }
 
 /* ─── Specific hooks ─────────────────────────────────────────── */

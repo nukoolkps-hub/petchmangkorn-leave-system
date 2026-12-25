@@ -25,6 +25,7 @@ import {
   saveQuizAnswers,
   submitQuizAttempt,
 } from "../../firebase/quizAttempts";
+import { fmtSilver } from "../../utils/format";
 import {
   answeredCount,
   formatCountdown,
@@ -274,8 +275,8 @@ export default function QuizRunner({
             </span>
             {price.silverSellPerGram > 0 && (
               <span className="text-xs font-semibold text-txt-mid tabular-nums">
-                เงิน ขาย {fmtBaht(price.silverSellPerGram)} / รับซื้อ{" "}
-                {fmtBaht(price.silverBuyPerGram)} ต่อกรัม
+                เงิน ขาย {fmtSilver(price.silverSellPerGram)} / รับซื้อ{" "}
+                {fmtSilver(price.silverBuyPerGram)} ต่อกรัม
               </span>
             )}
           </div>

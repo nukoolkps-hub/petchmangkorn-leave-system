@@ -171,7 +171,8 @@ export function scoreAttempt(
     total,
     graded,
     percent,
-    passed: graded < total ? null : percent >= quiz.passPercent,
+    // เทียบคะแนนจริง ไม่ใช่ % ที่ปัดแล้ว (17/21 = 80.95 ปัดเป็น 81.0)
+    passed: graded < total ? null : correct * 100 >= quiz.passPercent * total,
   };
 }
 
