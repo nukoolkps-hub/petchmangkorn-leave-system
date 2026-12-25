@@ -4,7 +4,9 @@ import { HashRouter, Route, Routes } from "react-router-dom";
 import "./index.css";
 import LeaveApp from "./App";
 import LoginScreen from "./components/auth/LoginScreen";
-import BootLoadingScreen from "./components/shared/BootLoadingScreen";
+import BootLoadingScreen, {
+  BootSplashHost,
+} from "./components/shared/BootLoadingScreen";
 import ErrorBoundary from "./components/shared/ErrorBoundary";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 
@@ -38,14 +40,7 @@ function AuthGate() {
   if (loading) {
     // ระหว่างแลก code ของ LINE ห้าม auto-reload — code/state ใช้ได้ครั้งเดียว
     // reload กลางคันแล้วรอบถัดไปจะเข้าไม่ได้ ต้องกดล็อกอินใหม่
-    return (
-      <BootLoadingScreen
-        message={
-          handlingLineCallback ? "กำลังยืนยันตัวตนกับ LINE..." : "กำลังเข้าสู่ระบบ..."
-        }
-        autoReload={!handlingLineCallback}
-      />
-    );
+    return <BootLoadingScreen autoReload={!handlingLineCallback} />;
   }
 
   if (!user) {
@@ -83,5 +78,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
         </AuthProvider>
       </HashRouter>
     </ErrorBoundary>
+    {/* ต้องอยู่หลังแอป — ให้ช่วงแรกของ boot ถือหน้าโหลดก่อน */}
+    <BootSplashHost />
   </React.StrictMode>,
 );

@@ -12,14 +12,202 @@
     <meta name="apple-mobile-web-app-title" content="ลา · เพชรมังกร" />
     <title>ห้างทองเพชรมังกร — ระบบการลา</title>
     <!-- Prompt self-host จาก /public/fonts/ — declared ใน src/index.css ·
-         preload woff2 น้ำหนักที่โผล่ตั้งแต่ paint แรก (boot screen):
-         400 = body base · 600 = ข้อความ "กำลังโหลด" · 700 = เปอร์เซ็นต์/bold
-         → พร้อมก่อน first paint กัน FOUT (ตัวอักษรเด้ง) ตอนหน้า loading -->
+         preload woff2 น้ำหนักที่โผล่ตั้งแต่หน้าแรกของแอป:
+         400 = body base · 600 = หัวข้อ/ปุ่ม · 700 = bold
+         → พร้อมก่อนหน้าโหลดหายไป กัน FOUT (ตัวอักษรเด้ง) ตอนแอปโผล่ -->
     <link rel="preload" href="/fonts/Prompt-400.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/Prompt-600.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/Prompt-700.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- หน้าโหลดตอนเปิดแอป — มีชิ้นเดียวทั้งระบบ ขึ้นตั้งแต่เฟรมแรกก่อน JS มา
+         แล้วอยู่ที่เดิมจนแอปพร้อม (React แค่สั่งผ่าน data-phase · ดู
+         src/utils/bootSplash.ts) · ตัวโลโก้คือแถบโหลด: เส้นจาง = ทั้งหมด
+         เส้นทอง = ที่โหลดแล้ว · ใช้ font ระบบ เพราะ Prompt ยังโหลดไม่เสร็จ
+         keyframes "boot-fill" สร้างจาก src/utils/bootProgress.ts
+         (plugin ใน vite.config.ts แทนที่ให้ตอน build) -->
+    <style>
+      /*BOOT_KEYFRAMES*/
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        color: #e8c87a;
+        background:
+          radial-gradient(ellipse 75% 34% at 50% 47%, rgba(201, 151, 58, 0.12), transparent),
+          linear-gradient(160deg, #5c1212, #7b1c1c 55%, #6a1616);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
+        transition: opacity 340ms ease 180ms;
+      }
+      #boot-splash[data-phase="leaving"] {
+        opacity: 0;
+        pointer-events: none;
+      }
+      #boot-splash[data-phase="hidden"] {
+        display: none;
+      }
+      .boot-logo {
+        position: relative;
+        width: min(86vw, 640px);
+        aspect-ratio: 2454 / 246;
+      }
+      .boot-logo svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        fill: none;
+        stroke: currentColor;
+        /* จอเล็กโลโก้ย่อเหลือ ~14% → เส้นบางกว่านี้จะเหลือไม่ถึง 1px */
+        stroke-width: 9;
+      }
+      .boot-dim {
+        opacity: 0.24;
+      }
+      .boot-win {
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+      }
+      .boot-win > div {
+        position: absolute;
+        inset: 0;
+      }
+      .boot-fill,
+      .boot-fill > div {
+        will-change: transform;
+      }
+      .boot-fill {
+        animation: boot-fill 60s linear forwards;
+      }
+      .boot-fill > div {
+        animation: boot-fill-in 60s linear forwards;
+      }
+      /* แสงวิ่งผ่านเส้น — ให้รู้ว่ายังทำงานอยู่ตอนแถบคลานช้าๆ ช่วงท้าย */
+      .boot-shine {
+        right: auto;
+        width: 25%;
+        color: #fffaf0;
+        -webkit-mask-image: linear-gradient(90deg, transparent, #000, transparent);
+        mask-image: linear-gradient(90deg, transparent, #000, transparent);
+        animation: boot-shine 2.4s linear infinite;
+      }
+      .boot-shine > div {
+        right: auto;
+        width: 400%;
+        animation: boot-shine-in 2.4s linear infinite;
+      }
+      @keyframes boot-shine {
+        from {
+          transform: translateX(-100%);
+        }
+        to {
+          transform: translateX(500%);
+        }
+      }
+      @keyframes boot-shine-in {
+        from {
+          transform: translateX(25%);
+        }
+        to {
+          transform: translateX(-125%);
+        }
+      }
+      /* โหลดเสร็จ → โลโก้เต็มก่อน แล้วค่อยจางหายทั้งหน้า */
+      .boot-full {
+        opacity: 0;
+        transition: opacity 160ms ease;
+      }
+      [data-phase="leaving"] .boot-full {
+        opacity: 1;
+      }
+      .boot-rule {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-top: 26px;
+        color: #c9973a;
+      }
+      .boot-rule::before,
+      .boot-rule::after {
+        content: "";
+        width: 44px;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, currentColor);
+      }
+      .boot-rule::after {
+        transform: scaleX(-1);
+      }
+      .boot-text {
+        margin-top: 14px;
+        font-size: 13px;
+        opacity: 0.85;
+      }
+      #boot-splash-extra {
+        position: absolute;
+        top: calc(50% + 100px);
+        left: 0;
+        right: 0;
+        padding: 0 24px;
+        text-align: center;
+      }
+      /* JS โหลดไม่มาเลย (เน็ตหลุด) → ปุ่มสำรองโผล่เองด้วย CSS */
+      .boot-late {
+        visibility: hidden;
+        padding: 8px 16px;
+        border: 0;
+        border-radius: 10px;
+        background: #c9973a;
+        color: #5c1212;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 700;
+        cursor: pointer;
+        animation: boot-late 0s 20s forwards;
+      }
+      #boot-splash[data-live] .boot-late {
+        display: none;
+      }
+      @keyframes boot-late {
+        to {
+          visibility: visible;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .boot-fill,
+        .boot-fill > div {
+          animation: none;
+        }
+        .boot-shine {
+          display: none;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" data-phase="loading" role="status">
+      <div class="boot-logo">
+        <svg class="boot-dim" viewBox="52 184 2454 246" role="img" aria-label="PETCHMANGKORN">
+          <path id="boot-mark" d="M65 415V203H166A55.8 55.8 0 0 1 166 314.6H65M67 206L175 313M391 201.5H253L247.5 411H391M250 307.5H383M253 212L343.5 307M418 201.5H554M486.3 201.5V412.5M421 412.5H551M754.6 259.5A107 107 0 1 0 754.6 351.5M590.6 226V389M648.2 200V414M591 291L648 360M777 197V415M915 197V415M777 303.5H915M952.6 197V416M969 416V214L1038.7 304L1120.3 203V417M1132 415L1236.4 204L1339.4 413H1232.4L1235.9 206M1175.4 324H1295.4M1365 197V416M1382 416V212L1510 405V197M1736.6 259.5A107 107 0 1 0 1736.6 351.5V315H1674M1572.6 226V389M1630.2 200V414M1573 291L1630 360M1765.4 307L1896.4 198.5H1762V415H1901.4L1765.4 312.5M1919 305.5A107 107 0 1 0 2133 305.5A107 107 0 1 0 1919 305.5M1958.6 222V389M2016.2 200V412M1959 291L2016 360M2160 415V203H2261A55.8 55.8 0 0 1 2261 314.6H2160M2162 206L2270 313M2246 314.6L2320 415M2347 197V416M2364 416V212L2492 405V197" />
+        </svg>
+        <div class="boot-win boot-fill">
+          <div><svg viewBox="52 184 2454 246" aria-hidden="true"><use href="#boot-mark" /></svg></div>
+        </div>
+        <div class="boot-win boot-shine">
+          <div><svg viewBox="52 184 2454 246" aria-hidden="true"><use href="#boot-mark" /></svg></div>
+        </div>
+        <div class="boot-full"><svg viewBox="52 184 2454 246" aria-hidden="true"><use href="#boot-mark" /></svg></div>
+      </div>
+      <div class="boot-rule">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 1l9 11-9 11-9-11z" /></svg>
+      </div>
+      <div class="boot-text">กำลังโหลด</div>
+      <div id="boot-splash-extra">
+        <button type="button" class="boot-late" onclick="location.reload()">โหลดนานกว่าปกติ — ลองใหม่</button>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

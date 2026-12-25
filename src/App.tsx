@@ -20,6 +20,7 @@ import Sidebar from "./components/layout/Sidebar";
 import ProfileSetupModal from "./components/modals/ProfileSetupModal";
 import BootLoadingScreen, {
   clearBootReloadGuard,
+  isBootSplashVisible,
 } from "./components/shared/BootLoadingScreen";
 import Diamond from "./components/shared/Diamond";
 import { COLORS } from "./constants";
@@ -37,6 +38,10 @@ const ManualModal = lazy(() => import("./components/modals/ManualModal"));
 
 /** fallback ระหว่างโหลด chunk — เตี้ย ๆ ไม่กระโดดทั้งหน้า */
 function ChunkFallback() {
+  // chunk ของหน้าแรก (admin) ยังมาไม่ถึงตอนเปิดแอป → ถือหน้าโหลดเดิมต่อ
+  // (ไม่งั้นหน้าโหลดหายแล้วมาเจอวงกลมหมุนอีกรอบ = เห็นโหลด 2 ที)
+  const [booting] = useState(isBootSplashVisible);
+  if (booting) return <BootLoadingScreen autoReload={false} />;
   return (
     <div className="flex items-center justify-center py-16">
       <div className="w-8 h-8 rounded-full border-[3px] border-bdr border-t-gold animate-spin" />
@@ -211,9 +216,8 @@ export default function LeaveApp() {
   /* ─── Nav items ────────────────────────────────────────────── */
   const navItems = getNavItems({ isAdmin });
 
-  /* บูตสำเร็จแล้ว → ล้าง flag auto-reload ให้ครั้งหน้ากู้ตัวเองได้อีก
-     (ล้างที่นี่ไม่ใช่ใน cleanup ของ BootLoadingScreen เพราะ boot ปกติมีหน้า
-     loading 2 จอต่อกัน จอแรก unmount จะไปล้าง flag ให้จอสอง reload ได้อีก) */
+  /* บูตสำเร็จแล้ว → ล้างตัวนับ auto-reload ให้ครั้งหน้ากู้ตัวเองได้อีก
+     (เหตุผลที่ล้างที่นี่ → `clearBootReloadGuard`) */
   const booted = !loading && adminChecked && !error;
   useEffect(() => {
     if (booted) clearBootReloadGuard();
@@ -221,7 +225,7 @@ export default function LeaveApp() {
 
   /* ─── Loading & Error states ───────────────────────────────── */
   if (loading || !adminChecked) {
-    return <BootLoadingScreen message="เชื่อมต่อ Firebase..." />;
+    return <BootLoadingScreen />;
   }
   if (error) {
     return (

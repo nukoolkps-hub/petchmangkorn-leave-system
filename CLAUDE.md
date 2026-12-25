@@ -47,6 +47,13 @@ Deploy เกิดอัตโนมัติเมื่อ push เข้า 
 ครั้งเดียว · `BootLoadingScreen` รับ `autoReload={false}` ตอนนั้น (ดู `main.tsx`)
 และ `completeLineLogin` ล้าง `line_login_state` **หลังแลกสำเร็จ** เท่านั้น
 
+**หน้าโหลดตอนเปิดแอป มีชิ้นเดียวทั้งระบบ** — ฝังใน `index.html` (`#boot-splash`)
+ขึ้นก่อน JS มา · โลโก้ PETCHMANGKORN คือแถบโหลด (เส้นจาง → เส้นทอง) ·
+`<BootLoadingScreen />` ไม่ได้วาดเอง แค่ "ถือ" หน้านั้นไว้จน unmount
+(`src/utils/bootSplash.ts`) · อย่าสร้างหน้าโหลดเต็มจออันที่ 2 ·
+ค้าง 10 วิ → เช็คเน็ตก่อนค่อย reload (`bootRecovery.ts`) ·
+ล้างตัวนับ reload ที่ `App.tsx` หลังบูตสำเร็จเท่านั้น (กัน reload วน)
+
 **Testing:** Vitest · test ไฟล์อยู่ข้าง source (`*.test.ts`) · โฟกัส pure logic
 ใน `src/utils/` (นับวันลา · โควต้า · ปฏิทินร้าน · format · วันที่) ·
 CI job `test` (typecheck + `npm test`) gate ทุก deploy job — เทสต์ fail = ไม่ deploy
